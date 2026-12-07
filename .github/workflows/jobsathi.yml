@@ -48,7 +48,7 @@ jobs:
           flutter test test/olive_test.dart
       - name: Compile Android release
         working-directory: original
-        run: flutter build apk --release --build-name=1.1.0 --build-number=2
+        run: flutter build apk --release --build-name=1.2.0 --build-number=3
       - uses: actions/upload-artifact@v4
         with:
           name: Olive-release
@@ -59,4 +59,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp original/build/app/outputs/flutter-apk/app-release.apk Olive.apk
-          gh release create "olive-${GITHUB_RUN_ID}" Olive.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Olive – Government Careers" --notes "Government Careers, Simplified. Official Olive brand assets, persistent light/dark/system appearance, live RSS vacancies, local profile, applications, resume PDF, document vault, notifications and exam resources. Development-signed preview; official sites handle applications."
+          gh release create "olive-${GITHUB_RUN_ID}" Olive.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Olive – Government Careers" --notes "Government Careers, Simplified. New bottom navigation, logo-based welcome, government and private jobs, detailed requirements, persistent appearance, profile, applications, resume PDF and exam resources. Development-signed preview; official sites handle applications."

@@ -9,7 +9,7 @@ class IntroTitleAndSubtitle extends StatelessWidget {
     SizedBox(height:defaultPadding),
     Text('Your next opportunity.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white,fontSize:25,fontWeight:FontWeight.w800,height:1.1)),
     SizedBox(height:10),
-    Text(brandTagline,textAlign:TextAlign.center,style:TextStyle(color:Colors.white70,fontSize:14)),
+    Text('Government and private careers, simplified.',textAlign:TextAlign.center,style:TextStyle(color:Colors.white70,fontSize:14)),
     SizedBox(height:defaultPadding),
   ]);
 }

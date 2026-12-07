@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:job_finder_app/brand.dart';
 import 'package:job_finder_app/main.dart';
 import 'package:job_finder_app/sathi.dart';
+import 'package:job_finder_app/job_data.dart';
 void main() {
  test('RSS parser reads source title link and description',(){
   final result=parseFeed('Fixture','<rss><channel><item><title>Railway Recruitment</title><link>https://example.org/notice</link><description><![CDATA[<p>Official details</p>]]></description><pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate></item><item><title>Invalid URL</title><link>javascript:bad</link></item></channel></rss>');
@@ -21,6 +22,38 @@ void main() {
   final j=Vacancy('Title','https://example.org','Source','Summary','Date');
   final copy=Vacancy.from(j.toJson());
   expect(copy.toJson(),j.toJson());
+ });
+ test('company posting parser retains India jobs and explicit salary',(){
+   final jobs=parseLever('CRED','[{"text":"Engineer","hostedUrl":"https://jobs.lever.co/cred/123","applyUrl":"https://jobs.lever.co/cred/123/apply","categories":{"location":"Bengaluru","commitment":"Full time"},"descriptionPlain":"Experience: 2 years","salaryRange":{"min":10000,"max":20000,"currency":"INR","interval":"per month"}},{"text":"Other","hostedUrl":"https://jobs.lever.co/cred/456","applyUrl":"https://jobs.lever.co/cred/456/apply","categories":{"location":"New York"}}]');
+   expect(jobs.length,1);
+   final job=Vacancy.from(jobs.first);
+   expect(job.sector,'Private');
+   expect(job.employer,'CRED');
+   expect(job.salary,'INR 10000 – 20000 per month');
+   expect(job.applyUrl,endsWith('/apply'));
+   expect(Vacancy.from(job.toJson()).location,'Bengaluru');
+ });
+ test('published requirements extracted with no invented missing values',(){
+  final fields=extractRequirements('<p>Age Limit: 18–27 years</p><p>Salary: ₹35,000 per month</p><p>Experience: 2 years</p><p>Qualification: Graduate</p>');
+  expect(fields['Age requirement'],'18–27 years');
+  expect(fields['Salary'],'₹35,000 per month');
+  expect(fields['Experience'],'2 years');
+  expect(fields['Qualification'],'Graduate');
+  expect(fields.containsKey('Deadline'),false);
+  expect(employerFor('SSC CGL Recruitment'),'SSC');
+ });
+ testWidgets('bottom navigation and drawer open the expected screens', (tester) async {
+  store.ready=true;store.jobs=[];store.error='';
+  await tester.pumpWidget(MaterialApp(theme:oliveTheme(Brightness.light,useGoogleFonts:false),home:const SathiHome()));
+  expect(find.text('Home'),findsOneWidget);
+  await tester.tap(find.text('Explore'));await tester.pumpAndSettle();
+  expect(find.text('Explore jobs'),findsOneWidget);
+  await tester.tap(find.text('Saved'));await tester.pumpAndSettle();
+  expect(find.text('Saved jobs'),findsOneWidget);
+  await tester.tap(find.byTooltip('Open menu'));await tester.pumpAndSettle();
+  expect(find.text('Resumes & documents'),findsOneWidget);
+  await tester.tap(find.text('Appearance'));await tester.pumpAndSettle();
+  expect(find.text('Choose your theme'),findsOneWidget);
  });
  test('appearance defaults to system and maps all options',(){
   expect(parseAppearance(null),ThemeMode.system);

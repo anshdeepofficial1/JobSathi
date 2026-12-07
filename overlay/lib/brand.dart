@@ -45,7 +45,7 @@ class OliveBrandBanner extends StatelessWidget {
         SizedBox(height:9),
         Text('Your next opportunity.',style:TextStyle(color:Colors.black,fontSize:15,fontWeight:FontWeight.bold)),
         SizedBox(height:4),
-        Text(brandTagline,style:TextStyle(color:Colors.black,fontSize:12)),
+        Text('Government & private careers.',style:TextStyle(color:Colors.black,fontSize:12)),
       ]))),
     ]),
   );

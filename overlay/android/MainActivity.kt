@@ -131,6 +131,23 @@ class VacancyService:JobService(){
                             }
                         }catch(_:Exception){}
                     }
+                    for(board in listOf("cred","100ms","jumpcloud","drivetrain","acceldata","entrata","saviynt")){
+                        if(stopped)break
+                        try{
+                            val conn=URL("https://api.lever.co/v0/postings/$board?mode=json").openConnection()
+                            conn.connectTimeout=12000;conn.readTimeout=15000
+                            val data=org.json.JSONArray(conn.getInputStream().bufferedReader().use{it.readText()})
+                            for(i in 0 until data.length()){
+                                val job=data.optJSONObject(i)?:continue
+                                val category=job.optJSONObject("categories")?:continue
+                                val location=category.optString("location")+" "+category.optString("allLocations")
+                                if(Regex("\\b(india|bengaluru|bangalore|mumbai|delhi|gurugram|gurgaon|noida|hyderabad|pune|chennai|kolkata|ahmedabad|chandigarh|mohali|kochi|jaipur|indore|worldwide|anywhere)\\b",RegexOption.IGNORE_CASE).containsMatchIn(location)){
+                                    val url=job.optString("hostedUrl")
+                                    if(url.startsWith("https://"))links.add(url)
+                                }
+                            }
+                        }catch(_:Exception){}
+                    }
                     if(links.isNotEmpty()&&!stopped){
                         val seen=prefs.getStringSet("seen",emptySet())?:emptySet()
                         val count=links.count{!seen.contains(it)}
@@ -141,7 +158,7 @@ class VacancyService:JobService(){
                             arr.put(message+" • "+java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.US).format(java.util.Date()))
                             prefs.edit().putString("backgroundAlerts",arr.toString()).apply()
                         }
-                        prefs.edit().putStringSet("seen",links).apply()
+                        prefs.edit().putStringSet("seen",(seen+links).toList().takeLast(3000).toSet()).apply()
                     }
                 }
             }finally{if(!stopped)jobFinished(params,false)}

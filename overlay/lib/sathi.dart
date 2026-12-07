@@ -7,6 +7,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:xml/xml.dart';
 import 'constants.dart';
 import 'brand.dart';
+import 'job_data.dart';
 
 const native = MethodChannel('jobsathi/native');
 const sources = {
@@ -34,11 +35,11 @@ String category(String title) {
   return 'Other jobs';
 }
 class Vacancy {
-  final String title, url, source, summary, date;
-  Vacancy(this.title,this.url,this.source,this.summary,this.date);
-  factory Vacancy.from(Map x)=>Vacancy(x['title']??'',x['url']??'',x['source']??'',x['summary']??'',x['date']??'');
-  Map<String,String> toJson()=>{'title':title,'url':url,'source':source,'summary':summary,'date':date};
-  String get type=>category(title);
+  final String title, url, source, summary, date, sector, employer, domain, location, employment, workplace, applyUrl, salary;
+  Vacancy(this.title,this.url,this.source,this.summary,this.date,{this.sector='Government',String? employer,String? domain,this.location='',this.employment='',this.workplace='',this.applyUrl='',this.salary='' }):employer=employer??employerFor(title),domain=domain??employerDomains[employer??employerFor(title)]??'';
+  factory Vacancy.from(Map x)=>Vacancy(x['title']??'',x['url']??'',x['source']??'',x['summary']??'',x['date']??'',sector:x['sector']??'Government',employer:x['employer'],domain:x['domain'],location:x['location']??'',employment:x['employment']??'',workplace:x['workplace']??'',applyUrl:x['applyUrl']??'',salary:x['salary']??'');
+  Map<String,String> toJson()=>{'title':title,'url':url,'source':source,'summary':summary,'date':date,'sector':sector,'employer':employer,'domain':domain,'location':location,'employment':employment,'workplace':workplace,'applyUrl':applyUrl,'salary':salary};
+  String get type=>sector=='Private'?'Private jobs':category(title);
   bool get isJob=>type!='Results' && type!='Admit cards';
 }
 Future<String> getText(String url) async {
@@ -56,7 +57,7 @@ List<Vacancy> parseFeed(String name,String raw) {
   final doc=XmlDocument.parse(raw);
   final items=doc.findAllElements('item');
   String val(XmlElement e,String k)=>e.getElement(k)?.text??'';
-  return items.map((e)=>Vacancy(clean(val(e,'title')),val(e,'link').trim(),name,clean(val(e,'description')),val(e,'pubDate'))).where((j)=>j.title.isNotEmpty && ['http','https'].contains(Uri.tryParse(j.url)?.scheme)).toList();
+  return items.map((e)=>Vacancy(clean(val(e,'title')),val(e,'link').trim(),name,decodedText(val(e,'description')),val(e,'pubDate'))).where((j)=>j.title.isNotEmpty && ['http','https'].contains(Uri.tryParse(j.url)?.scheme)).toList();
 }
 class SathiStore extends ChangeNotifier {
   Map<String,dynamic> profile={};
@@ -88,7 +89,10 @@ class SathiStore extends ChangeNotifier {
     if(loading)return;
     loading=true;error='';notifyListeners();
     final previous=jobs.map((j)=>j.url).toSet();
-    final fetched=await Future.wait(sources.entries.map((e) async {try{return await feed(e.key,e.value);}catch(_){return <Vacancy>[];}}));
+    final fetched=await Future.wait<List<Vacancy>>([
+      ...sources.entries.map((e) async {try{return await feed(e.key,e.value);}catch(_){return <Vacancy>[];}}),
+      ...privateBoards.entries.map((e) async {try{return parseLever(e.key,await getText('https://api.lever.co/v0/postings/${e.value[0]}?mode=json')).map((m)=>Vacancy.from(m)).toList();}catch(_){return <Vacancy>[];}})
+    ]);
     final fresh=<String,Vacancy>{};
     for(final list in fetched){for(final j in list){fresh[j.url]=j;}}
     if(fresh.isEmpty){error='Sources unavailable. Check your internet and refresh.';}
@@ -96,6 +100,8 @@ class SathiStore extends ChangeNotifier {
       final added=fresh.values.where((j)=>!previous.contains(j.url)&&j.isJob).toList();
       final healthy=fresh.values.map((j)=>j.source).toSet();for(final j in jobs){if(saved.contains(j.url)||applied.containsKey(j.url)||!healthy.contains(j.source))fresh.putIfAbsent(j.url,()=>j);}
       jobs=fresh.values.toList();
+      if(!jobs.any((j)=>j.sector=='Private'))error='Private sources currently unavailable or have no matching India openings.';
+      else if(!jobs.any((j)=>j.sector=='Government'))error='Government sources currently unavailable.';
       if(previous.isNotEmpty&&added.isNotEmpty){
         alerts.insert(0,'${added.length} new vacancies • ${DateTime.now().toLocal().toString().substring(0,16)}');
         if(notifications) await native.invokeMethod('notify','${added.length} new vacancies available').catchError((_)=>null);
@@ -117,45 +123,108 @@ void go(BuildContext c,Widget page)=>Navigator.push(c,MaterialPageRoute(builder:
 Widget action(String title,VoidCallback onTap)=>ElevatedButton(onPressed:onTap,style:ElevatedButton.styleFrom(primary:primaryColor,onPrimary:Colors.black,minimumSize:const Size(double.infinity,54),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24))),child:Text(title));
 Widget section(String title,Widget child)=>Builder(builder:(context)=>Container(margin:const EdgeInsets.only(bottom:16),padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:oliveSurface(context),borderRadius:BorderRadius.circular(24),boxShadow:isDark(context)?const []:const [BoxShadow(color:Colors.black12,blurRadius:6)]),child:Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(title,style:const TextStyle(fontSize:21,fontWeight:FontWeight.bold)),const SizedBox(height:12),child])));
 class SathiHome extends StatefulWidget {const SathiHome({Key? key}):super(key:key);@override State<SathiHome> createState()=>_SathiHomeState();}
-class _SathiHomeState extends State<SathiHome> with SingleTickerProviderStateMixin {
-  late final AnimationController animation;
-  @override void initState(){super.initState();animation=AnimationController(vsync:this,duration:const Duration(milliseconds:2000))..forward();if(!store.ready)store.load();}
-  @override void dispose(){animation.dispose();super.dispose();}
-  Widget slide(int i,Widget w)=>AnimatedBuilder(animation:animation,child:w,builder:(_,c)=>Transform.translate(offset:Offset(0,MediaQuery.of(context).size.height*(1-Curves.decelerate.transform(((animation.value-i*.1)/.7).clamp(0.0,1.0).toDouble()))),child:c));
+class _SathiHomeState extends State<SathiHome> {
+  int selected=0;
+  final scaffoldKey=GlobalKey<ScaffoldState>();
+  @override void initState(){super.initState();if(!store.ready)store.load();}
+  void select(int value){setState(()=>selected=value);}
+  void drawerTab(int i){Navigator.pop(context);select(i);}
+  void drawerPage(Widget page){Navigator.pop(context);go(context,page);}
   @override Widget build(BuildContext context)=>AnimatedBuilder(animation:store,builder:(context,_) {
     final jobs=store.jobs.where((j)=>j.isJob).toList();
-    return Scaffold(drawer:Drawer(child:SafeArea(child:ListView(children:[
-      const Padding(padding:EdgeInsets.fromLTRB(16,12,16,12),child:OliveBrandBanner()),
-      for(final item in <List<dynamic>>[[Icons.search,'Explore jobs',const JobListPage()],[Icons.bookmark_outline,'Saved jobs',const JobListPage(savedOnly:true)],[Icons.assignment_outlined,'Applications',const ApplicationsPage()],[Icons.person_outline,'My profile',const ProfilePage()],[Icons.description_outlined,'Resumes & documents',const ResumePage()],[Icons.school_outlined,'Exam preparation',const PrepPage()],[Icons.notifications_none,'Notifications',const AlertPage()],[Icons.public,'Official portals',const PortalsPage()],[Icons.settings_brightness_outlined,'Appearance',const AppearancePage()]]) ListTile(leading:Icon(item[0]),title:Text(item[1]),onTap:(){Navigator.pop(context);go(context,item[2]);})
-    ]))),body:SafeArea(child:RefreshIndicator(onRefresh:store.refresh,child:ListView(physics:const AlwaysScrollableScrollPhysics(parent:BouncingScrollPhysics()),padding:const EdgeInsets.all(20),children:[
-      slide(0,Builder(builder:(c)=>Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
-        IconButton(icon:SvgPicture.asset('lib/homeScreen/assets/icons/hamburgerIcon.svg',height:36,color:Theme.of(c).colorScheme.onSurface),onPressed:()=>Scaffold.of(c).openDrawer()),
-        const Flexible(child:OliveWordmark(width:105)),
-        Row(children:[IconButton(icon:const Icon(Icons.notifications_none),onPressed:()=>go(c,const AlertPage())),GestureDetector(onTap:()=>go(c,const ProfilePage()),child:const CircleAvatar(radius:24,backgroundColor:primaryColor,child:Icon(Icons.person,color:Colors.black)))])
-      ]))),
+    final government=jobs.where((j)=>j.sector=='Government').toList();
+    final private=jobs.where((j)=>j.sector=='Private').toList();
+    final home=RefreshIndicator(onRefresh:store.refresh,child:ListView(physics:const AlwaysScrollableScrollPhysics(parent:BouncingScrollPhysics()),padding:const EdgeInsets.fromLTRB(20,12,20,20),children:[
+      Container(padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:primaryColor,borderRadius:BorderRadius.circular(36)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('Your next\ncareer starts here.',style:TextStyle(fontSize:29,fontWeight:FontWeight.w700,color:Colors.black,height:1.1)),
+        const SizedBox(height:10),const Text('Government & private opportunities',style:TextStyle(color:Colors.black87)),const SizedBox(height:20),
+        Row(children:[Expanded(child:ElevatedButton.icon(style:ElevatedButton.styleFrom(primary:Colors.black,onPrimary:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24)),minimumSize:const Size(0,48)),onPressed:()=>select(1),icon:const Icon(Icons.search),label:const Text('Find jobs'))),const SizedBox(width:10),Material(color:Colors.white,shape:const CircleBorder(),child:IconButton(color:Colors.black,tooltip:'Voice search',icon:const Icon(Icons.mic_none),onPressed:()async{try{final q=await native.invokeMethod<String>('voice');if(q!=null&&q.isNotEmpty&&mounted)go(context,JobListPage(initialQuery:q));}catch(_){if(mounted)select(1);}}))])
+      ])),
       const SizedBox(height:20),
-      slide(1,Stack(alignment:Alignment.centerRight,children:[Align(alignment:Alignment.centerLeft,child:Container(width:MediaQuery.of(context).size.width*.75,height:150,padding:const EdgeInsets.only(left:30),decoration:BoxDecoration(color:primaryColor,borderRadius:BorderRadius.circular(36)),alignment:Alignment.centerLeft,child:const Text('Find your\nPerfect job',style:TextStyle(fontSize:30,fontWeight:FontWeight.w500,color:Colors.black)))),Container(padding:const EdgeInsets.symmetric(vertical:20,horizontal:4),decoration:BoxDecoration(color:oliveSurface(context),borderRadius:BorderRadius.circular(36)),child:Row(mainAxisSize:MainAxisSize.min,children:[IconButton(icon:SvgPicture.asset('lib/homeScreen/assets/icons/search.svg',height:30,color:Theme.of(context).colorScheme.onSurface),onPressed:()=>go(context,const JobListPage())),IconButton(icon:SvgPicture.asset('lib/homeScreen/assets/icons/mic.svg',height:30,color:Theme.of(context).colorScheme.onSurface),onPressed:()async{try{final q=await native.invokeMethod<String>('voice');if(q!=null&&q.isNotEmpty)go(context,JobListPage(initialQuery:q));}catch(_){go(context,const JobListPage());}})]))])),
-      const SizedBox(height:16),
       if(store.loading)const LinearProgressIndicator(color:primaryColor),
       if(store.error.isNotEmpty)ListTile(title:Text(store.error),trailing:IconButton(onPressed:store.refresh,icon:const Icon(Icons.refresh))),
-      slide(2,heading('Popular job',()=>go(context,const JobListPage()))),
-      const SizedBox(height:16),
-      slide(2,jobs.isEmpty?section('Live government vacancies',const Text('Pull down to refresh the live sources. No sample vacancies are shown.')):featured(context,jobs.first)),
-      const SizedBox(height:20),
-      slide(3,heading('Latest jobs',()=>go(context,const JobListPage()))),
+      Row(children:[Expanded(child:_sectorCard('Government',government.length,Icons.account_balance_outlined,()=>go(context,const JobListPage(initialSector:'Government')))),const SizedBox(width:12),Expanded(child:_sectorCard('Private',private.length,Icons.business_center_outlined,()=>go(context,const JobListPage(initialSector:'Private'))))]),
+      const SizedBox(height:24),
+      heading('Featured jobs',()=>select(1)),
       const SizedBox(height:12),
-      ...jobs.take(6).map((j)=>jobTile(context,j)),
+      if(jobs.isEmpty)section('Discover live vacancies',const Text('Pull down to refresh. No sample vacancies are shown.')),
+      if(government.isNotEmpty)featured(context,government.first),
+      if(private.isNotEmpty)...[const SizedBox(height:12),featured(context,private.first)],
+      const SizedBox(height:24),
+      heading('Latest jobs',()=>select(1)),const SizedBox(height:12),
+      ...[for(var i=0;i<6;i++)...[if(i<government.length)government[i],if(i<private.length)private[i]]].take(8).map((j)=>jobTile(context,j)),
       section('Your career toolkit',Wrap(spacing:8,runSpacing:8,children:[for(final item in <List<dynamic>>[['Profile',const ProfilePage()],['Resumes',const ResumePage()],['Applications',const ApplicationsPage()],['Exam prep',const PrepPage()],['Official sites',const PortalsPage()]])ActionChip(backgroundColor:primaryColor,label:Text(item[0],style:const TextStyle(color:Colors.black)),onPressed:()=>go(context,item[1]))]))
-    ]))));
+    ]));
+    final pages=[home,const JobListPage(),const JobListPage(savedOnly:true),const ApplicationsPage(),const ProfilePage()];
+    final labels=['Home','Explore','Saved','Applied','Profile'];
+    final icons=[Icons.home_outlined,Icons.search,Icons.bookmark_border,Icons.assignment_outlined,Icons.person_outline];
+    return Scaffold(key:scaffoldKey,
+      drawer:Drawer(child:SafeArea(child:ListView(padding:const EdgeInsets.symmetric(horizontal:12),children:[
+      const Padding(padding:EdgeInsets.symmetric(vertical:12),child:OliveBrandBanner()),
+      Padding(padding:const EdgeInsets.all(12),child:Row(children:[const CircleAvatar(backgroundColor:primaryColor,child:Icon(Icons.person_outline,color:Colors.black)),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text((store.profile['Full name']??'').toString().trim().isEmpty?'Your career space':store.profile['Full name'].toString(),style:const TextStyle(fontWeight:FontWeight.bold)),const Text('Your profile & preferences',style:TextStyle(fontSize:12))]))])),
+      const Divider(),const Padding(padding:EdgeInsets.fromLTRB(12,10,12,6),child:Text('EXPLORE',style:TextStyle(fontSize:11,fontWeight:FontWeight.bold,letterSpacing:1.4))),
+      for(var i=0;i<labels.length;i++)ListTile(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),selected:i==selected,selectedTileColor:primaryColor,selectedColor:Colors.black,leading:Icon(icons[i]),title:Text(labels[i]),onTap:()=>drawerTab(i)),
+      const Divider(),const Padding(padding:EdgeInsets.fromLTRB(12,10,12,6),child:Text('CAREER TOOLS',style:TextStyle(fontSize:11,fontWeight:FontWeight.bold,letterSpacing:1.4))),
+      for(final item in <List<dynamic>>[[Icons.description_outlined,'Resumes & documents',const ResumePage()],[Icons.school_outlined,'Exam preparation',const PrepPage()],[Icons.notifications_none,'Notifications',const AlertPage()],[Icons.public,'Official portals',const PortalsPage()],[Icons.settings_brightness_outlined,'Appearance',const AppearancePage()]])ListTile(shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16)),leading:Icon(item[0]),title:Text(item[1]),trailing:const Icon(Icons.chevron_right),onTap:()=>drawerPage(item[2])),
+      const Divider(),const Padding(padding:EdgeInsets.all(12),child:Text('Olive • Careers, simplified.',style:TextStyle(fontSize:12)))
+      ]))),
+      appBar:AppBar(leading:IconButton(tooltip:'Open menu',icon:SvgPicture.asset('lib/homeScreen/assets/icons/hamburgerIcon.svg',height:30,color:Theme.of(context).colorScheme.onSurface),onPressed:()=>scaffoldKey.currentState?.openDrawer()),title:const OliveWordmark(width:105),centerTitle:true,actions:[IconButton(tooltip:'Notifications',icon:const Icon(Icons.notifications_none),onPressed:()=>go(context,const AlertPage())),const SizedBox(width:6)]),
+      body:SafeArea(top:false,child:KeyedSubtree(key:ValueKey(selected),child:pages[selected])),
+      bottomNavigationBar:SafeArea(top:false,child:Container(margin:const EdgeInsets.fromLTRB(12,5,12,8),padding:const EdgeInsets.symmetric(horizontal:5,vertical:8),decoration:BoxDecoration(color:isDark(context)?const Color(0xFF252525):const Color(0xFF171717),borderRadius:BorderRadius.circular(30)),child:Row(children:[for(var i=0;i<labels.length;i++)Expanded(child:InkWell(borderRadius:BorderRadius.circular(22),onTap:()=>select(i),child:Padding(padding:const EdgeInsets.symmetric(vertical:3),child:Column(mainAxisSize:MainAxisSize.min,children:[AnimatedContainer(duration:const Duration(milliseconds:180),padding:const EdgeInsets.symmetric(horizontal:15,vertical:8),decoration:BoxDecoration(color:i==selected?primaryColor:Colors.transparent,borderRadius:BorderRadius.circular(22)),child:Icon(icons[i],color:i==selected?Colors.black:Colors.white,size:23)),const SizedBox(height:3),Text(labels[i],style:TextStyle(color:i==selected?primaryColor:Colors.white70,fontSize:10,fontWeight:i==selected?FontWeight.bold:FontWeight.normal))]))))]))),
+    );
   });
+  Widget _sectorCard(String label,int count,IconData icon,VoidCallback tap)=>InkWell(onTap:tap,borderRadius:BorderRadius.circular(23),child:Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:oliveMutedSurface(context),borderRadius:BorderRadius.circular(23)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(icon,size:28),const SizedBox(height:10),Text(label,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),Text('$count listings',style:const TextStyle(fontSize:12)),const SizedBox(height:4),const Icon(Icons.arrow_forward,size:17)])));
 }
-Widget heading(String title,VoidCallback tap)=>Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Text(title,style:const TextStyle(fontSize:26)),ActionChip(label:const Text('See all'),onPressed:tap)]);
-Widget featured(BuildContext c,Vacancy j)=>InkWell(onTap:()=>details(c,j),borderRadius:BorderRadius.circular(36),child:Container(padding:const EdgeInsets.all(26),decoration:BoxDecoration(color:byjusColor,borderRadius:BorderRadius.circular(36)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[const Icon(Icons.account_balance,color:Colors.white,size:44),const SizedBox(width:12),Expanded(child:Text(j.source,style:const TextStyle(color:Colors.white,fontSize:20,fontWeight:FontWeight.bold))),ElevatedButton(style:ElevatedButton.styleFrom(primary:Colors.black,onPrimary:Colors.white,shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(16))),onPressed:()=>details(c,j),child:const Text('Apply'))]),const SizedBox(height:20),Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),Text(j.type,style:const TextStyle(color:Colors.white70))])));
-Widget jobTile(BuildContext c,Vacancy j)=>Container(margin:const EdgeInsets.only(bottom:12),decoration:BoxDecoration(color:oliveSurface(c),borderRadius:BorderRadius.circular(20),boxShadow:isDark(c)?const []:[BoxShadow(color:Colors.grey.shade200,blurRadius:5)]),child:ListTile(contentPadding:const EdgeInsets.all(12),leading:Container(padding:const EdgeInsets.all(12),decoration:BoxDecoration(color:oliveMutedSurface(c),borderRadius:BorderRadius.circular(10)),child:const Icon(Icons.account_balance_outlined)),title:Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${j.type} • ${j.source}'),trailing:Container(padding:const EdgeInsets.all(8),decoration:BoxDecoration(color:Colors.black,borderRadius:BorderRadius.circular(10)),child:const Icon(Icons.arrow_forward,color:Colors.white)),onTap:()=>details(c,j)));
-void details(BuildContext context,Vacancy j)=>showModalBottomSheet(context:context,isScrollControlled:true,backgroundColor:Colors.transparent,builder:(c)=>AnimatedBuilder(animation:store,builder:(c,_)=>Container(height:MediaQuery.of(c).size.height*.86,padding:const EdgeInsets.all(24),decoration:BoxDecoration(color:oliveSurface(c),borderRadius:const BorderRadius.vertical(top:Radius.circular(50))),child:Column(children:[Container(width:44,height:5,decoration:BoxDecoration(color:Colors.grey.shade300,borderRadius:BorderRadius.circular(8))),Row(mainAxisAlignment:MainAxisAlignment.end,children:[IconButton(tooltip:'Save job',icon:Icon(store.saved.contains(j.url)?Icons.bookmark:Icons.bookmark_border),onPressed:(){if(!store.saved.add(j.url))store.saved.remove(j.url);store.update();}),IconButton(icon:const Icon(Icons.close),onPressed:()=>Navigator.pop(c))]),Expanded(child:ListView(children:[const CircleAvatar(radius:36,backgroundColor:primaryColor,child:Icon(Icons.account_balance,color:Colors.black,size:36)),const SizedBox(height:16),Text(j.title,textAlign:TextAlign.center,style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),Text('${j.source} • ${j.type}',textAlign:TextAlign.center),const SizedBox(height:20),section('About the job',Text(j.summary.isEmpty?'Open the source notice for full details.':j.summary)),section('Eligibility & deadline',const Text('Check the official recruitment notice for education, age, category relaxation, salary, fees and last date. Feed listings are not independently verified.')),Text(j.date,style:const TextStyle(color:Colors.grey))])),action('Apply / official links',()=>go(c,ApplyPage(job:j))),TextButton(onPressed:(){store.applied[j.url]='Applied';store.update();ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('Marked as applied locally')));},child:const Text('I have applied • Track application')) ]))));
-class JobListPage extends StatefulWidget {final bool savedOnly;final String initialQuery;const JobListPage({Key? key,this.savedOnly=false,this.initialQuery='' }):super(key:key);@override State<JobListPage> createState()=>_JobListPageState();}
-class _JobListPageState extends State<JobListPage>{late String query;String filter='All',sort='Latest';@override void initState(){super.initState();query=widget.initialQuery;}
-@override Widget build(BuildContext c)=>AnimatedBuilder(animation:store,builder:(c,_){final list=store.jobs.where((j)=>(!widget.savedOnly||store.saved.contains(j.url))&&(filter=='All'||j.type==filter)&&('${j.title} ${j.summary}'.toLowerCase().contains(query.toLowerCase()))).toList();if(sort=='A–Z')list.sort((a,b)=>a.title.compareTo(b.title));else list.sort((a,b){DateTime? date(String v){try{return HttpDate.parse(v);}catch(_){return DateTime.tryParse(v);}}return (date(b.date)??DateTime(1970)).compareTo(date(a.date)??DateTime(1970));});return Scaffold(appBar:AppBar(title:Text(widget.savedOnly?'Saved jobs':'Explore jobs')),body:Column(children:[Padding(padding:const EdgeInsets.all(16),child:TextFormField(initialValue:query,onChanged:(v)=>setState(()=>query=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Job, education, state, salary'))),SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:['All','Office / IT','Railways','Banking','Defence','Teaching','Other jobs','Admit cards','Results'].map((x)=>Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(label:Text(x,style:filter==x?const TextStyle(color:Colors.black):null),selected:filter==x,selectedColor:primaryColor,onSelected:(_)=>setState(()=>filter=x)))).toList())),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Padding(padding:const EdgeInsets.all(16),child:Text('${list.length} listings')),DropdownButton<String>(value:sort,items:['Latest','A–Z'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>sort=x!)),IconButton(onPressed:store.refresh,icon:const Icon(Icons.refresh))]),Expanded(child:RefreshIndicator(onRefresh:store.refresh,child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.all(16),children:[if(list.isEmpty)const Center(child:Text('No matching listings')), ...list.map((j)=>jobTile(c,j))])))]));});}
+Widget heading(String title,VoidCallback tap)=>Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Flexible(child:Text(title,style:const TextStyle(fontSize:26))),ActionChip(label:const Text('See all'),onPressed:tap)]);
+Widget featured(BuildContext c,Vacancy j)=>InkWell(onTap:()=>details(c,j),borderRadius:BorderRadius.circular(30),child:Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:j.sector=='Private'?const Color(0xFF232323):byjusColor,borderRadius:BorderRadius.circular(30)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[EmployerLogo(employer:j.employer,domain:j.domain),const SizedBox(width:12),Expanded(child:Text(j.employer,style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.bold))),const Icon(Icons.north_east,color:Colors.white)]),const SizedBox(height:16),Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('${j.sector} • ${j.location.isEmpty?j.type:j.location}',style:const TextStyle(color:Colors.white70)),if(j.salary.isNotEmpty)Text(j.salary,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white))])));
+Widget jobTile(BuildContext c,Vacancy j)=>Container(margin:const EdgeInsets.only(bottom:12),decoration:BoxDecoration(color:oliveSurface(c),borderRadius:BorderRadius.circular(20),border:Border.all(color:Theme.of(c).dividerColor)),child:ListTile(contentPadding:const EdgeInsets.all(12),leading:EmployerLogo(employer:j.employer,domain:j.domain),title:Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${j.employer} • ${j.sector}${j.location.isEmpty?"":"\n${j.location}"}'),trailing:IconButton(tooltip:store.saved.contains(j.url)?'Unsave job':'Save job',icon:Icon(store.saved.contains(j.url)?Icons.bookmark:Icons.bookmark_border),onPressed:(){if(!store.saved.add(j.url))store.saved.remove(j.url);store.update();}),onTap:()=>details(c,j)));
+void details(BuildContext context,Vacancy j)=>go(context,JobDetailsPage(job:j));
+class JobDetailsPage extends StatefulWidget {
+  final Vacancy job;
+  const JobDetailsPage({Key? key,required this.job}):super(key:key);
+  @override State<JobDetailsPage> createState()=>_JobDetailsPageState();
+}
+class _JobDetailsPageState extends State<JobDetailsPage> {
+  Map<String,String> requirements={};
+  bool busy=false,failed=false;
+  Vacancy get job=>widget.job;
+  @override void initState(){super.initState();requirements=extractRequirements(job.summary);if(job.salary.isNotEmpty)requirements['Salary']=job.salary;if(job.sector=='Government')loadNotice();}
+  Future<void> loadNotice() async {
+    setState(()=>busy=true);
+    try{
+      final raw=await getText(job.url);
+      // Read table rows and paragraphs from the actual source notice, not unrelated navigation.
+      final body=raw.replaceAll(RegExp(r'<(script|style|nav|header|footer)\b[^>]*>.*?</\1>',caseSensitive:false,dotAll:true),'');
+      final extracted=extractRequirements(body);
+      if(mounted)setState((){requirements.addAll(extracted);busy=false;failed=false;});
+    }catch(_){if(mounted)setState((){busy=false;failed=true;});}
+  }
+  Widget detailRow(String name,String value,IconData icon)=>Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(icon,size:21),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name,style:const TextStyle(fontSize:12,color:Colors.grey)),const SizedBox(height:3),Text(value,style:const TextStyle(fontWeight:FontWeight.w600))]))]));
+  @override Widget build(BuildContext c)=>AnimatedBuilder(animation:store,builder:(c,_)=>Scaffold(appBar:AppBar(title:const Text('Job details'),actions:[IconButton(tooltip:'Save job',icon:Icon(store.saved.contains(job.url)?Icons.bookmark:Icons.bookmark_border),onPressed:(){if(!store.saved.add(job.url))store.saved.remove(job.url);store.update();})]),
+    body:ListView(padding:const EdgeInsets.all(20),children:[
+      Center(child:EmployerLogo(employer:job.employer,domain:job.domain,size:84)),const SizedBox(height:14),
+      Text(job.title,textAlign:TextAlign.center,style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),const SizedBox(height:6),
+      Text('${job.employer} • ${job.sector}',textAlign:TextAlign.center),
+      const SizedBox(height:20),
+      section('Job overview',Column(children:[
+        detailRow('Sector',job.sector,Icons.business_center_outlined),
+        detailRow('Location',job.location.isEmpty?'Not specified':job.location,Icons.location_on_outlined),
+        detailRow('Employment type',job.employment.isEmpty?'Not specified':job.employment,Icons.schedule),
+        if(job.workplace.isNotEmpty)detailRow('Workplace',job.workplace,Icons.laptop_mac),
+        for(final item in <String,IconData>{'Salary':Icons.payments_outlined,'Age requirement':Icons.person_outline,'Experience':Icons.work_outline,'Qualification':Icons.school_outlined,'Vacancies':Icons.people_outline,'Deadline':Icons.event_outlined}.entries)
+          detailRow(item.key,requirements[item.key]??(busy?'Checking notice…':'Not disclosed / see source'),item.value),
+        if(busy)const LinearProgressIndicator(),
+        if(failed)TextButton.icon(onPressed:loadNotice,icon:const Icon(Icons.refresh),label:const Text('Retry notice details')),
+      ])),
+      section('About the role',Text(job.summary.isEmpty?'Read the complete source notice for role responsibilities.':job.summary)),
+      section('Source & verification',Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(job.source),if(job.date.isNotEmpty)Text(job.date),const SizedBox(height:8),const Text('Requirements are extracted from the published listing and may be incomplete. Verify the full notice before applying.'),TextButton.icon(onPressed:()=>openLink(c,job.url),icon:const Icon(Icons.open_in_new),label:const Text('Read original listing'))])),
+    ]),
+    bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(20,8,20,12),child:Column(mainAxisSize:MainAxisSize.min,children:[action(job.sector=='Private'?'Apply on company website':'Apply / official links',()=>job.applyUrl.isNotEmpty?openLink(c,job.applyUrl):go(c,ApplyPage(job:job))),TextButton(onPressed:(){store.applied[job.url]='Applied';store.update();ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Added to application tracker')));},child:const Text('I have applied • Track application'))]))),
+  ));
+}
+class JobListPage extends StatefulWidget {final bool savedOnly;final String initialQuery,initialSector;const JobListPage({Key? key,this.savedOnly=false,this.initialQuery='',this.initialSector='All' }):super(key:key);@override State<JobListPage> createState()=>_JobListPageState();}
+class _JobListPageState extends State<JobListPage>{late String query;String filter='All',sort='Latest';late String sector;@override void initState(){super.initState();query=widget.initialQuery;sector=widget.initialSector;}
+@override Widget build(BuildContext c)=>AnimatedBuilder(animation:store,builder:(c,_){final list=store.jobs.where((j)=>(!widget.savedOnly||store.saved.contains(j.url))&&(sector=='All'||j.sector==sector)&&(filter=='All'||j.type==filter)&&('${j.title} ${j.summary} ${j.employer} ${j.location} ${j.salary}'.toLowerCase().contains(query.toLowerCase()))).toList();if(sort=='A–Z')list.sort((a,b)=>a.title.compareTo(b.title));else list.sort((a,b){DateTime? date(String v){try{return HttpDate.parse(v);}catch(_){return DateTime.tryParse(v);}}return (date(b.date)??DateTime(1970)).compareTo(date(a.date)??DateTime(1970));});return Scaffold(appBar:AppBar(title:Text(widget.savedOnly?'Saved jobs':'Explore jobs')),body:Column(children:[Padding(padding:const EdgeInsets.all(16),child:TextFormField(initialValue:query,onChanged:(v)=>setState(()=>query=v),decoration:const InputDecoration(prefixIcon:Icon(Icons.search),hintText:'Job, company, city, salary'))),Padding(padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:[for(final value in ['All','Government','Private'])Expanded(child:Padding(padding:const EdgeInsets.only(right:4),child:ChoiceChip(label:Text(value,style:TextStyle(fontSize:12,color:sector==value?Colors.black:null)),selected:sector==value,selectedColor:primaryColor,onSelected:(_)=>setState((){sector=value;filter='All';}))))])),SingleChildScrollView(scrollDirection:Axis.horizontal,padding:const EdgeInsets.symmetric(horizontal:16),child:Row(children:(sector=='Private'?['All']:['All','Office / IT','Railways','Banking','Defence','Teaching','Other jobs','Admit cards','Results']).map((x)=>Padding(padding:const EdgeInsets.only(right:8),child:ChoiceChip(label:Text(x,style:filter==x?const TextStyle(color:Colors.black):null),selected:filter==x,selectedColor:primaryColor,onSelected:(_)=>setState(()=>filter=x)))).toList())),Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Padding(padding:const EdgeInsets.all(16),child:Text('${list.length} listings')),DropdownButton<String>(value:sort,items:['Latest','A–Z'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x)=>setState(()=>sort=x!)),IconButton(onPressed:store.refresh,icon:const Icon(Icons.refresh))]),Expanded(child:RefreshIndicator(onRefresh:store.refresh,child:ListView(physics:const AlwaysScrollableScrollPhysics(),padding:const EdgeInsets.all(16),children:[if(list.isEmpty)const Center(child:Text('No matching listings')), ...list.map((j)=>jobTile(c,j))])))]));});}
 class ProfilePage extends StatefulWidget {const ProfilePage({Key? key}):super(key:key);@override State<ProfilePage> createState()=>_ProfilePageState();}
 class _ProfilePageState extends State<ProfilePage>{final fields=['Full name','Email','Phone','Date of birth','Category','State','District','Qualification','University / School','Graduation year','Skills','Experience','Preferred roles','Minimum salary','Address'];late Map<String,TextEditingController> controllers;
 @override void initState(){super.initState();controllers={for(final k in fields)k:TextEditingController(text:store.profile[k]?.toString()??'')};}
