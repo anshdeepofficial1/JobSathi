@@ -11,6 +11,12 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.activity.compose.BackHandler
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -35,7 +41,7 @@ class MainActivity:ComponentActivity(){
   super.onCreate(savedInstanceState); enableEdgeToEdge(); store=Store(this); Alerts.schedule(this)
   setContent {
    val dark=isSystemInDarkTheme()
-   MaterialTheme(colorScheme=if(dark) darkColorScheme(primary=Color(0xFF8DD8D4),secondary=Color(0xFFB4CCC9)) else lightColorScheme(primary=Color(0xFF075E60),secondary=Color(0xFF526B64),surface=Color(0xFFF7FAF8),primaryContainer=Color(0xFFC5EEE9))){
+   MaterialTheme(colorScheme=if(dark) darkColorScheme(primary=Color(0xFFBFC4FF),secondary=Color(0xFFC8C7DD),surface=Color(0xFF151622),background=Color(0xFF151622),primaryContainer=Color(0xFF343B83)) else lightColorScheme(primary=Color(0xFF424AC8),secondary=Color(0xFF64647B),surface=Color(0xFFFFFFFF),background=Color(0xFFF6F7FC),primaryContainer=Color(0xFFE0E2FF),surfaceContainerLow=Color.White)){
     App()
    }
   }
@@ -63,23 +69,34 @@ class MainActivity:ComponentActivity(){
    val headings=listOf("Your next chapter starts here","Find the right opportunity","Prepare with confidence")
    val descriptions=listOf("Government careers, organized around you. Explore recruitment notices in one place.","Build your candidate profile, save opportunities and visit official application portals.","Keep your resumes, exam resources and recruitment alerts together.")
    val icons=listOf(Icons.Default.Work,Icons.Default.Person,Icons.Default.School)
-   Column(Modifier.fillMaxSize().safeDrawingPadding().padding(28.dp),verticalArrangement=Arrangement.SpaceBetween){
-    Text("JOBSATHI  •  CAREER COMPANION",style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary)
-    Column(verticalArrangement=Arrangement.spacedBy(24.dp)){
-     Surface(Modifier.fillMaxWidth().height(220.dp),shape=RoundedCornerShape(40.dp),color=MaterialTheme.colorScheme.primaryContainer){Box(contentAlignment=Alignment.Center){Icon(icons[step],null,Modifier.size(100.dp),tint=MaterialTheme.colorScheme.onPrimaryContainer)}}
-     Text(headings[step],style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.Bold)
-     Text(descriptions[step],style=MaterialTheme.typography.bodyLarge)
+   Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),verticalArrangement=Arrangement.spacedBy(22.dp)){
+    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){Brand();Spacer(Modifier.weight(1f));TextButton(onClick={store.set("welcome","done");onboard=false}){Text("Skip")}}
+    Crossfade(targetState=step,animationSpec=tween(350),label="welcome"){page->
+     Column(verticalArrangement=Arrangement.spacedBy(22.dp)){
+      Box(Modifier.fillMaxWidth().height(290.dp).clip(RoundedCornerShape(36.dp)).background(Brush.linearGradient(listOf(Color(0xFF25286B),Color(0xFF6269D9))))){
+       Box(Modifier.align(Alignment.TopEnd).offset(x=38.dp,y=(-38).dp).size(180.dp).background(Color.White.copy(alpha=.08f),RoundedCornerShape(100.dp)))
+       Box(Modifier.align(Alignment.BottomStart).offset(x=(-45).dp,y=40.dp).size(160.dp).background(Color.White.copy(alpha=.10f),RoundedCornerShape(100.dp)))
+       Surface(Modifier.align(Alignment.Center).size(132.dp),shape=RoundedCornerShape(38.dp),color=Color.White){Box(contentAlignment=Alignment.Center){Icon(icons[page],null,Modifier.size(68.dp),tint=Color(0xFF424AC8))}}
+       Surface(Modifier.align(Alignment.TopStart).padding(18.dp),shape=RoundedCornerShape(20.dp),color=Color.White.copy(alpha=.15f)){Text(listOf("DISCOVER","ORGANIZE","SUCCEED")[page],Modifier.padding(horizontal=14.dp,vertical=9.dp),color=Color.White,fontWeight=FontWeight.Bold,fontSize=12.sp)}
+       Surface(Modifier.align(Alignment.BottomEnd).padding(18.dp),shape=RoundedCornerShape(18.dp),color=Color(0xFFDBF6DE)){Row(Modifier.padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)){Icon(Icons.Default.CheckCircle,null,tint=Color(0xFF22633A));Text(listOf("Find opportunities","Build your profile","Practice and grow")[page],color=Color(0xFF22633A),fontWeight=FontWeight.SemiBold)}}
+      }
+      Text(headings[page],style=MaterialTheme.typography.displaySmall,fontWeight=FontWeight.ExtraBold)
+      Text(descriptions[page],style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurfaceVariant)
+     }
     }
-    Column(verticalArrangement=Arrangement.spacedBy(12.dp)){Text("${step+1} OF 3",color=MaterialTheme.colorScheme.primary);Button(onClick={if(step<2)step++ else {store.set("welcome","done");onboard=false;if(android.os.Build.VERSION.SDK_INT>=33)permission.launch("android.permission.POST_NOTIFICATIONS")}},modifier=Modifier.fillMaxWidth().height(56.dp)){Text(if(step<2)"Continue" else "Get started")};TextButton(onClick={store.set("welcome","done");onboard=false},modifier=Modifier.fillMaxWidth()){Text("Skip introduction")}}
+    Row(horizontalArrangement=Arrangement.spacedBy(7.dp)){repeat(3){i->Box(Modifier.height(7.dp).width(if(i==step)32.dp else 8.dp).background(if(i==step)MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,RoundedCornerShape(10.dp)))}}
+    Button(onClick={if(step<2)step++ else {store.set("welcome","done");onboard=false;if(android.os.Build.VERSION.SDK_INT>=33)permission.launch("android.permission.POST_NOTIFICATIONS")}},modifier=Modifier.fillMaxWidth().height(58.dp),shape=RoundedCornerShape(20.dp)){Text(if(step<2)"Continue" else "Get started",fontWeight=FontWeight.Bold);Spacer(Modifier.width(12.dp));Icon(Icons.Default.ArrowForward,null)}
+    if(step>0)TextButton(onClick={step--},modifier=Modifier.fillMaxWidth()){Text("Back")}
    };return
   }
   val tabs=listOf("Home","Jobs","Prepare","Applied","Profile")
   val icons=listOf(Icons.Default.Home,Icons.Default.Search,Icons.Default.School,Icons.Default.Assignment,Icons.Default.Person)
-  Scaffold(topBar={Surface(tonalElevation=1.dp){Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
+  BackHandler(enabled=selected!=null||screen.isNotEmpty()||tab!=0){if(selected!=null||screen.isNotEmpty()){selected=null;screen=""}else tab=0}
+  Scaffold(containerColor=MaterialTheme.colorScheme.background,topBar={Surface(color=MaterialTheme.colorScheme.background){Row(Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal=20.dp,vertical=12.dp),verticalAlignment=Alignment.CenterVertically){
    if(screen.isNotEmpty()||selected!=null)IconButton(onClick={selected=null;screen=""}){Icon(Icons.Default.ArrowBack,"Back")}
-   Column(Modifier.weight(1f)){Text("JobSathi",fontWeight=FontWeight.ExtraBold,fontSize=25.sp);Text("Discover · Qualify · Apply",style=MaterialTheme.typography.labelMedium)}
+   Box(Modifier.weight(1f)){Brand()}
    IconButton(onClick={selected=null;screen="Alerts"}){Icon(Icons.Default.Notifications,"Alerts")}
-  }}},bottomBar={NavigationBar{tabs.forEachIndexed{i,t->NavigationBarItem(selected=tab==i,onClick={tab=i;screen="";selected=null},icon={Icon(icons[i],t)},label={Text(t)})}}}){padding->
+  }}},bottomBar={NavigationBar(containerColor=MaterialTheme.colorScheme.surface,tonalElevation=0.dp){tabs.forEachIndexed{i,t->NavigationBarItem(selected=tab==i,onClick={tab=i;screen="";selected=null},icon={Icon(icons[i],t)},label={Text(t)})}}}){padding->
    LazyColumn(Modifier.fillMaxSize().padding(padding),contentPadding=PaddingValues(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
     val job=selected
     if(job!=null){
@@ -91,7 +108,10 @@ class MainActivity:ComponentActivity(){
     }else if(screen=="Resumes"){item{ResumeEditor()}}
     else if(tab==0){
      item{Heading("Hello, "+store.get("Name","future achiever").ifBlank{"future achiever"},"Your career, one step at a time")}
-     item{Surface(shape=RoundedCornerShape(28.dp),color=MaterialTheme.colorScheme.primaryContainer){Column(Modifier.padding(24.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("Find your next opportunity",style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold);Text("${jobs.size} available source links · Verify details before applying");Button(onClick={tab=1}){Text("Explore jobs")}}}}
+     item{Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(30.dp)).background(Brush.linearGradient(listOf(Color(0xFF292D79),Color(0xFF555ED1))))){Icon(Icons.Default.WorkOutline,null,Modifier.align(Alignment.BottomEnd).offset(x=12.dp,y=12.dp).size(124.dp),tint=Color.White.copy(alpha=.12f));Column(Modifier.padding(22.dp),verticalArrangement=Arrangement.spacedBy(12.dp)){Text("YOUR NEXT MOVE",color=Color(0xFFC9CCFF),fontSize=12.sp,fontWeight=FontWeight.Bold);Text("Find a career\nthat matters.",style=MaterialTheme.typography.headlineLarge,fontWeight=FontWeight.ExtraBold,color=Color.White);Text("${jobs.size} recruitment links to explore",color=Color.White.copy(alpha=.85f));Button(onClick={tab=1},colors=ButtonDefaults.buttonColors(containerColor=Color.White,contentColor=Color(0xFF343B83)),shape=RoundedCornerShape(14.dp)){Text("Explore jobs");Spacer(Modifier.width(8.dp));Icon(Icons.Default.ArrowForward,null)}}}}
+     item{Surface(onClick={tab=1},shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically){Icon(Icons.Default.Search,null,tint=MaterialTheme.colorScheme.primary);Spacer(Modifier.width(12.dp));Text("Search government jobs",Modifier.weight(1f),color=MaterialTheme.colorScheme.onSurfaceVariant);Icon(Icons.Default.Tune,null)}}}
+     item{Text("Explore by department",fontWeight=FontWeight.Bold,fontSize=19.sp);Spacer(Modifier.height(10.dp));Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(10.dp)){sources.keys.forEach{n->Surface(onClick={source=n;tab=1},shape=RoundedCornerShape(20.dp),color=MaterialTheme.colorScheme.surface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant)){Column(Modifier.width(96.dp).padding(12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(8.dp)){SourceIcon(n);Text(n,fontSize=11.sp,maxLines=1,overflow=TextOverflow.Ellipsis)}}}}}
+
      item{Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){Box(Modifier.weight(1f)){Panel{Text("${saved.size}",style=MaterialTheme.typography.headlineLarge);Text("Saved jobs");TextButton(onClick={screen="Saved"}){Text("View")}}};Box(Modifier.weight(1f)){Panel{Text("${applied.size}",style=MaterialTheme.typography.headlineLarge);Text("Applications");TextButton(onClick={tab=3}){Text("Track")}}}}}
      if(screen=="Saved"){items(jobs.filter{it.url in saved}){JobCard(it){selected=it}}}else{item{Heading("Latest notices","Retrieved from recruitment websites")};if(loading)item{LinearProgressIndicator(Modifier.fillMaxWidth())};if(message.isNotEmpty())item{Text(message)};items(jobs.take(8)){JobCard(it){selected=it}}}
      item{OutlinedButton(onClick={refresh()},modifier=Modifier.fillMaxWidth()){Text("Refresh recruitment notices")}}
@@ -120,7 +140,9 @@ class MainActivity:ComponentActivity(){
  }
  @Composable fun Heading(title:String,subtitle:String){Column(verticalArrangement=Arrangement.spacedBy(4.dp)){Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold);Text(subtitle,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)}}
  @Composable fun Panel(content:@Composable ColumnScope.()->Unit){Card(shape=RoundedCornerShape(24.dp),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.surfaceContainerLow)){Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)}}
- @Composable fun JobCard(j:Job,click:()->Unit){Card(onClick=click,shape=RoundedCornerShape(22.dp)){Column(Modifier.fillMaxWidth().padding(18.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){Text(j.source.uppercase(),style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.primary);Text(j.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold);Text("Read source notice  →",color=MaterialTheme.colorScheme.primary)}}}
+ @Composable fun Brand(){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)){Surface(shape=RoundedCornerShape(13.dp),color=MaterialTheme.colorScheme.primary){Icon(Icons.Default.Work,null,Modifier.padding(9.dp).size(22.dp),tint=MaterialTheme.colorScheme.onPrimary)};Text("JobSathi",fontWeight=FontWeight.ExtraBold,fontSize=23.sp)}}
+ @Composable fun SourceIcon(source:String){val color=when(source){"SSC"->Color(0xFF424AC8);"UPSC"->Color(0xFF9B5A18);"IBPS"->Color(0xFF137A62);"Railway RRB"->Color(0xFF2563A8);else->Color(0xFF6950A8)};Surface(shape=RoundedCornerShape(15.dp),color=color.copy(alpha=.13f)){Icon(when(source){"IBPS"->Icons.Default.AccountBalance;"Railway RRB"->Icons.Default.Train;else->Icons.Default.WorkOutline},null,Modifier.padding(12.dp).size(22.dp),tint=color)}}
+ @Composable fun JobCard(j:Job,click:()->Unit){Surface(onClick=click,shape=RoundedCornerShape(22.dp),color=MaterialTheme.colorScheme.surface,border=BorderStroke(1.dp,MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))){Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){SourceIcon(j.source);Column(Modifier.weight(1f)){Text(j.source,style=MaterialTheme.typography.labelLarge,color=MaterialTheme.colorScheme.primary,fontWeight=FontWeight.Bold);Text("Recruitment notice",style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)};Icon(Icons.Default.ChevronRight,null,tint=MaterialTheme.colorScheme.primary)};Text(j.title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.Bold,maxLines=3,overflow=TextOverflow.Ellipsis);HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.5f));Row(verticalAlignment=Alignment.CenterVertically){Text("View notice",fontWeight=FontWeight.SemiBold,color=MaterialTheme.colorScheme.primary);Spacer(Modifier.weight(1f));Icon(Icons.Default.ArrowForward,null,tint=MaterialTheme.colorScheme.primary,modifier=Modifier.size(18.dp))}}}}
  @Composable fun Profile(){val fields=listOf("Name","Email","Phone","Date of birth","Category","State","Education","Skills","Experience","Preferred jobs");Panel{fields.forEach{f->var v by remember{mutableStateOf(store.get(f))};OutlinedTextField(v,{v=it;store.set(f,it)},label={Text(f)},modifier=Modifier.fillMaxWidth())};Text("Changes saved locally.")}}
  @Composable fun ResumeEditor(){
   var title by remember{mutableStateOf("My resume")}
