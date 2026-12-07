@@ -40,7 +40,7 @@ class MainActivity:ComponentActivity(){
    }
   }
  }
- private fun open(url:String){if(url.startsWith("https://"))runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }.onFailure{android.widget.Toast.makeText(this,"No browser available",0).show()}}
+ private fun open(url:String){if(url.startsWith("https://"))runCatching{startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(url))) }.onFailure{android.widget.Toast.makeText(this,"No browser available",android.widget.Toast.LENGTH_SHORT).show()}}
  @Composable fun App(){
   var onboard by remember{mutableStateOf(store.get("welcome")!="done")}
   var step by remember{mutableIntStateOf(0)}
