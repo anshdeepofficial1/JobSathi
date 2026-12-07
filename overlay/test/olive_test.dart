@@ -51,7 +51,10 @@ void main() {
   await tester.tap(find.text('Saved'));await tester.pumpAndSettle();
   expect(find.text('Saved jobs'),findsOneWidget);
   await tester.tap(find.byTooltip('Open menu'));await tester.pumpAndSettle();
+  final menu=find.descendant(of:find.byType(Drawer),matching:find.byType(Scrollable));
+  await tester.scrollUntilVisible(find.text('Resumes & documents'),150,scrollable:menu);
   expect(find.text('Resumes & documents'),findsOneWidget);
+  await tester.scrollUntilVisible(find.text('Appearance'),150,scrollable:menu);
   await tester.tap(find.text('Appearance'));await tester.pumpAndSettle();
   expect(find.text('Choose your theme'),findsOneWidget);
  });
