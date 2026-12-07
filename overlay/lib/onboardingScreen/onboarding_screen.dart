@@ -103,9 +103,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     animation: Listenable.merge(
                         [_animationController, _loadingAnimationController]),
                     builder: (context, snapshot) {
-                      return Column(
+                      return SingleChildScrollView(child: Column(
                         children: [
-                          const SizedBox(height: 60.0),
+                          const SizedBox(height: 24.0),
                           Opacity(
                             opacity: _textAnimation.value,
                             child: Transform.translate(
@@ -122,6 +122,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                               child: GestureDetector(
                                 onTap: () async {
                                   await _loadingAnimationController.forward();
+                                  if (!mounted) return;
 
                                   Navigator.pushReplacement(
                                     context,
@@ -136,7 +137,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                             ),
                           ),
                         ],
-                      );
+                      ));
                     }),
               ),
             ],

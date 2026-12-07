@@ -1,4 +1,4 @@
-name: Build Oilver
+name: Build Olive
 on:
   push:
     branches: [main]
@@ -32,7 +32,7 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-31" "build-tools;30.0.3"
-      - name: Integrate Oilver features
+      - name: Integrate Olive features
         run: |
           cp -r project/overlay/lib/. original/lib/
           cp -r project/overlay/test/. original/test/
@@ -41,22 +41,22 @@ jobs:
           cp project/overlay/android/AndroidManifest.xml original/android/app/src/main/AndroidManifest.xml
           sed -i '/^dependencies:/a\  xml: 5.3.1' original/pubspec.yaml
           sed -i 's/applicationId "com.example.job_finder_app"/applicationId "com.oilver.govtjobs"/' original/android/app/build.gradle
-      - name: Test feed parser and job classification
+      - name: Test feeds, branding and appearance
         working-directory: original
         run: |
           flutter pub get
-          flutter test test/oilver_test.dart
+          flutter test test/olive_test.dart
       - name: Compile Android release
         working-directory: original
-        run: flutter build apk --release
+        run: flutter build apk --release --build-name=1.1.0 --build-number=2
       - uses: actions/upload-artifact@v4
         with:
-          name: Oilver-release
+          name: Olive-release
           path: original/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp original/build/app/outputs/flutter-apk/app-release.apk Oilver.apk
-          gh release create "oilver-${GITHUB_RUN_ID}" Oilver.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Oilver - Govt Jobs Finder" --notes "Original lime-and-purple design, live RSS vacancies, local profile, applications, resume PDF, document vault, notifications and exam resources. Development-signed preview; official sites handle applications."
+          cp original/build/app/outputs/flutter-apk/app-release.apk Olive.apk
+          gh release create "olive-${GITHUB_RUN_ID}" Olive.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Olive – Government Careers" --notes "Government Careers, Simplified. Official Olive brand assets, persistent light/dark/system appearance, live RSS vacancies, local profile, applications, resume PDF, document vault, notifications and exam resources. Development-signed preview; official sites handle applications."

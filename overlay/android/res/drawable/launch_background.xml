@@ -1,0 +1,6 @@
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+ <item android:drawable="@android:color/black"/>
+ <item android:width="220dp" android:height="80dp" android:gravity="center">
+  <bitmap android:gravity="fill" android:src="@drawable/olive_splash_wordmark"/>
+ </item>
+</layer-list>
