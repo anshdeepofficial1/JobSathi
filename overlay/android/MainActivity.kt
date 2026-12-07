@@ -27,6 +27,7 @@ class MainActivity: FlutterActivity() {
             try {
                 when(call.method) {
                     "load" -> { schedule(this,prefs.getBoolean("alerts",true)); result.success(prefs.getString("state","{}")) }
+                    "backgroundAlerts" -> { val raw=prefs.getString("backgroundAlerts","[]")?: "[]";val arr=org.json.JSONArray(raw);val resultList=(0 until arr.length()).map{arr.getString(it)};prefs.edit().remove("backgroundAlerts").apply();result.success(resultList) }
                     "save" -> { prefs.edit().putString("state",call.arguments as String).apply(); result.success(null) }
                     "open" -> { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(call.arguments as String))); result.success(null) }
                     "notify" -> { showAlert(this,call.arguments as String); result.success(null) }
@@ -34,7 +35,7 @@ class MainActivity: FlutterActivity() {
                     "voice" -> { launch(result, Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM), 40) }
                     "pick" -> { launch(result, Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION),41) }
                     "document" -> { val u=Uri.parse(call.arguments as String); startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(u,contentResolver.getType(u)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); result.success(null) }
-                    "resume" -> { resume=call.arguments as String; launch(result,Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"JobSathi-Resume.pdf"),42) }
+                    "resume" -> { resume=call.arguments as String; launch(result,Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/pdf").addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_TITLE,"Oilver-Resume.pdf"),42) }
                     else -> result.notImplemented()
                 }
             } catch(e:Exception) { if(pending===result)pending=null;result.error("ACTION",e.message,null) }
@@ -103,7 +104,7 @@ fun showAlert(context:Context,message:String){
     if(Build.VERSION.SDK_INT>=26)manager.createNotificationChannel(NotificationChannel("vacancy","Job alerts",NotificationManager.IMPORTANCE_DEFAULT))
     val intent=PendingIntent.getActivity(context,0,Intent(context,MainActivity::class.java),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     val b=if(Build.VERSION.SDK_INT>=26)Notification.Builder(context,"vacancy") else Notification.Builder(context)
-    manager.notify(730,b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("JobSathi").setContentText(message).setContentIntent(intent).setAutoCancel(true).build())
+    manager.notify(730,b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Oilver").setContentText(message).setContentIntent(intent).setAutoCancel(true).build())
 }
 class VacancyService:JobService(){
     @Volatile private var stopped=false
@@ -116,7 +117,7 @@ class VacancyService:JobService(){
                     val links=mutableSetOf<String>()
                     for(url in listOf("https://www.freejobalert.com/feed/","https://www.indgovtjobs.in/feeds/posts/default?alt=rss")){
                         try{
-                            val conn=URL(url).openConnection();conn.connectTimeout=12000;conn.readTimeout=15000;conn.setRequestProperty("User-Agent","JobSathi/1.0 RSS Reader")
+                            val conn=URL(url).openConnection();conn.connectTimeout=12000;conn.readTimeout=15000;conn.setRequestProperty("User-Agent","Oilver/1.0 RSS Reader")
                             conn.getInputStream().use{input->
                                 val parser=Xml.newPullParser();parser.setInput(input,null)
                                 var inside=false
@@ -131,7 +132,13 @@ class VacancyService:JobService(){
                     if(links.isNotEmpty()&&!stopped){
                         val seen=prefs.getStringSet("seen",emptySet())?:emptySet()
                         val count=links.count{!seen.contains(it)}
-                        if(seen.isNotEmpty()&&count>0)showAlert(this,"$count new recruitment updates")
+                        if(seen.isNotEmpty()&&count>0){
+                            val message="$count new recruitment updates"
+                            showAlert(this,message)
+                            val arr=org.json.JSONArray(prefs.getString("backgroundAlerts","[]")?:"[]")
+                            arr.put(message+" • "+java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.US).format(java.util.Date()))
+                            prefs.edit().putString("backgroundAlerts",arr.toString()).apply()
+                        }
                         prefs.edit().putStringSet("seen",links).apply()
                     }
                 }

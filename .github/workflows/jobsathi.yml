@@ -1,4 +1,4 @@
-name: Build JobSathi
+name: Build Oilver
 on:
   push:
     branches: [main]
@@ -32,26 +32,31 @@ jobs:
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-31" "build-tools;30.0.3"
-      - name: Integrate features into original UI
+      - name: Integrate Oilver features
         run: |
           cp -r project/overlay/lib/. original/lib/
+          cp -r project/overlay/test/. original/test/
+          cp -r project/overlay/android/res/. original/android/app/src/main/res/
           cp project/overlay/android/MainActivity.kt original/android/app/src/main/kotlin/com/example/job_finder_app/MainActivity.kt
           cp project/overlay/android/AndroidManifest.xml original/android/app/src/main/AndroidManifest.xml
           sed -i '/^dependencies:/a\  xml: 5.3.1' original/pubspec.yaml
-          sed -i 's/applicationId "com.example.job_finder_app"/applicationId "com.jobsathi.app"/' original/android/app/build.gradle
-      - name: Build
+          sed -i 's/applicationId "com.example.job_finder_app"/applicationId "com.oilver.govtjobs"/' original/android/app/build.gradle
+      - name: Test feed parser and job classification
         working-directory: original
         run: |
           flutter pub get
-          flutter build apk --release
+          flutter test test/oilver_test.dart
+      - name: Compile Android release
+        working-directory: original
+        run: flutter build apk --release
       - uses: actions/upload-artifact@v4
         with:
-          name: JobSathi-release
+          name: Oilver-release
           path: original/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp original/build/app/outputs/flutter-apk/app-release.apk JobSathi.apk
-          gh release create "jobsathi-${GITHUB_RUN_ID}" JobSathi.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "JobSathi — Government Jobs" --notes "Original UI style, live RSS vacancies, local profile, applications, resume PDF, document vault and exam resources. Development-signed preview; official sites handle applications."
+          cp original/build/app/outputs/flutter-apk/app-release.apk Oilver.apk
+          gh release create "oilver-${GITHUB_RUN_ID}" Oilver.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Oilver - Govt Jobs Finder" --notes "Original lime-and-purple design, live RSS vacancies, local profile, applications, resume PDF, document vault, notifications and exam resources. Development-signed preview; official sites handle applications."

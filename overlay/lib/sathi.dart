@@ -44,14 +44,15 @@ Future<String> getText(String url) async {
   final client=HttpClient()..connectionTimeout=const Duration(seconds:12);
   try {
     final request=await client.getUrl(Uri.parse(url)).timeout(const Duration(seconds:15));
-    request.headers.set('User-Agent','JobSathi/1.0 RSS Reader');
+    request.headers.set('User-Agent','Oilver/1.0 RSS Reader');
     final response=await request.close().timeout(const Duration(seconds:20));
     if(response.statusCode!=200) throw HttpException('HTTP ${response.statusCode}');
     return await response.transform(utf8.decoder).join().timeout(const Duration(seconds:20));
   } finally {client.close(force:true);}
 }
-Future<List<Vacancy>> feed(String name,String url) async {
-  final doc=XmlDocument.parse(await getText(url));
+Future<List<Vacancy>> feed(String name,String url) async => parseFeed(name,await getText(url));
+List<Vacancy> parseFeed(String name,String raw) {
+  final doc=XmlDocument.parse(raw);
   final items=doc.findAllElements('item');
   String val(XmlElement e,String k)=>e.getElement(k)?.text??'';
   return items.map((e)=>Vacancy(clean(val(e,'title')),val(e,'link').trim(),name,clean(val(e,'description')),val(e,'pubDate'))).where((j)=>j.title.isNotEmpty && ['http','https'].contains(Uri.tryParse(j.url)?.scheme)).toList();
@@ -77,7 +78,7 @@ class SathiStore extends ChangeNotifier {
       documents=List<String>.from(m['documents']??[]);
       notifications=m['notifications']??true;
     } catch (_) {}
-    ready=true;notifyListeners();await refresh();
+    try{final recent=await native.invokeMethod<List<dynamic>>('backgroundAlerts');if(recent!=null){for(final a in recent.reversed){if(!alerts.contains(a.toString()))alerts.insert(0,a.toString());}}}catch(_){} ready=true;notifyListeners();await persist();await refresh();
   }
   Future<void> persist() async {
     await native.invokeMethod('save',jsonEncode({'profile':profile,'jobs':jobs.map((j)=>j.toJson()).toList(),'saved':saved.toList(),'applied':applied,'alerts':alerts,'documents':documents,'notifications':notifications}));
@@ -92,7 +93,7 @@ class SathiStore extends ChangeNotifier {
     if(fresh.isEmpty){error='Sources unavailable. Check your internet and refresh.';}
     else {
       final added=fresh.values.where((j)=>!previous.contains(j.url)&&j.isJob).toList();
-      for(final j in jobs){if(saved.contains(j.url)||applied.containsKey(j.url))fresh.putIfAbsent(j.url,()=>j);}
+      final healthy=fresh.values.map((j)=>j.source).toSet();for(final j in jobs){if(saved.contains(j.url)||applied.containsKey(j.url)||!healthy.contains(j.source))fresh.putIfAbsent(j.url,()=>j);}
       jobs=fresh.values.toList();
       if(previous.isNotEmpty&&added.isNotEmpty){
         alerts.insert(0,'${added.length} new vacancies • ${DateTime.now().toLocal().toString().substring(0,16)}');
@@ -123,12 +124,12 @@ class _SathiHomeState extends State<SathiHome> with SingleTickerProviderStateMix
   @override Widget build(BuildContext context)=>AnimatedBuilder(animation:store,builder:(context,_) {
     final jobs=store.jobs.where((j)=>j.isJob).toList();
     return Scaffold(drawer:Drawer(child:SafeArea(child:ListView(children:[
-      const DrawerHeader(decoration:BoxDecoration(color:primaryColor),child:Text('JobSathi',style:TextStyle(fontSize:34,fontWeight:FontWeight.bold))),
+      const DrawerHeader(decoration:BoxDecoration(color:primaryColor),child:Text('Oilver',style:TextStyle(fontSize:34,fontWeight:FontWeight.bold))),
       for(final item in <List<dynamic>>[[Icons.search,'Explore jobs',const JobListPage()],[Icons.bookmark_outline,'Saved jobs',const JobListPage(savedOnly:true)],[Icons.assignment_outlined,'Applications',const ApplicationsPage()],[Icons.person_outline,'My profile',const ProfilePage()],[Icons.description_outlined,'Resumes & documents',const ResumePage()],[Icons.school_outlined,'Exam preparation',const PrepPage()],[Icons.notifications_none,'Notifications',const AlertPage()],[Icons.public,'Official portals',const PortalsPage()]]) ListTile(leading:Icon(item[0]),title:Text(item[1]),onTap:(){Navigator.pop(context);go(context,item[2]);})
     ]))),body:SafeArea(child:RefreshIndicator(onRefresh:store.refresh,child:ListView(physics:const AlwaysScrollableScrollPhysics(parent:BouncingScrollPhysics()),padding:const EdgeInsets.all(20),children:[
       slide(0,Builder(builder:(c)=>Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
         IconButton(icon:SvgPicture.asset('lib/homeScreen/assets/icons/hamburgerIcon.svg',height:36),onPressed:()=>Scaffold.of(c).openDrawer()),
-        const Text('JobSathi',style:TextStyle(fontSize:20,fontWeight:FontWeight.w600)),
+        Row(children:[SvgPicture.asset('lib/homeScreen/assets/icons/oilver.svg',height:30,width:30),const SizedBox(width:6),const Text('Oilver',style:TextStyle(fontSize:20,fontWeight:FontWeight.w600))]),
         Row(children:[IconButton(icon:const Icon(Icons.notifications_none),onPressed:()=>go(c,const AlertPage())),GestureDetector(onTap:()=>go(c,const ProfilePage()),child:const CircleAvatar(radius:24,backgroundColor:primaryColor,child:Icon(Icons.person,color:Colors.black)))])
       ]))),
       const SizedBox(height:20),
