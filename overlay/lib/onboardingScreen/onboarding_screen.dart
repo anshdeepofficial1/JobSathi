@@ -24,7 +24,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
         const SizedBox(height:12),
         const Text('Discover government and private jobs, build your profile and take the next step in your career.',style:TextStyle(fontSize:16,height:1.5)),
         const SizedBox(height:24),
-        ElevatedButton(onPressed:()=>Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const SathiHome())),style:ElevatedButton.styleFrom(primary:primaryColor,onPrimary:Colors.black,minimumSize:const Size(double.infinity,58),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(30))),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:const [SizedBox(width:24),Text('Get started',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold)),Icon(Icons.arrow_forward)])),
+        ElevatedButton(onPressed:()=>Navigator.pushReplacement(context,MaterialPageRoute(builder:(_)=>const SathiHome())),style:ElevatedButton.styleFrom(backgroundColor:primaryColor,foregroundColor:Colors.black,minimumSize:const Size(double.infinity,58),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(30))),child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:const [SizedBox(width:24),Text('Get started',style:TextStyle(fontSize:16,fontWeight:FontWeight.bold)),Icon(Icons.arrow_forward)])),
         const SizedBox(height:12),
         const Text('Company logos illustrate career possibilities; check current listings for vacancies.',textAlign:TextAlign.center,style:TextStyle(fontSize:11,color:Colors.grey)),
       ])),

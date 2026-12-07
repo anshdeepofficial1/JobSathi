@@ -7,17 +7,18 @@ import './onboardingScreen/onboarding_screen.dart';
 ThemeData oliveTheme(Brightness brightness, {bool useGoogleFonts=true}) {
   final dark=brightness==Brightness.dark;
   final scheme=dark
-    ? const ColorScheme.dark(primary:primaryColor,onPrimary:Colors.black,secondary:byjusColor,onSecondary:Colors.white,surface:Color(0xFF222222),onSurface:Color(0xFFF5F5F5),background:Color(0xFF121212),onBackground:Color(0xFFF5F5F5))
-    : const ColorScheme.light(primary:primaryColor,onPrimary:Colors.black,secondary:byjusColor,onSecondary:Colors.white,surface:Colors.white,onSurface:Color(0xFF171717),background:Colors.white,onBackground:Color(0xFF171717));
+    ? const ColorScheme.dark(primary:primaryColor,onPrimary:Colors.black,secondary:byjusColor,onSecondary:Colors.white,surface:Color(0xFF222222),onSurface:Color(0xFFF5F5F5))
+    : const ColorScheme.light(primary:primaryColor,onPrimary:Colors.black,secondary:byjusColor,onSecondary:Colors.white,surface:Colors.white,onSurface:Color(0xFF171717));
   return ThemeData(
     brightness:brightness,
+    useMaterial3:false,
     colorScheme:scheme,
     fontFamily:useGoogleFonts?GoogleFonts.poppins().fontFamily:null,
-    scaffoldBackgroundColor:scheme.background,
+    scaffoldBackgroundColor:(dark?const Color(0xFF121212):Colors.white),
     cardColor:scheme.surface,
     canvasColor:scheme.surface,
-    appBarTheme:AppBarTheme(backgroundColor:scheme.background,foregroundColor:scheme.onBackground,elevation:0),
-    textButtonTheme:TextButtonThemeData(style:TextButton.styleFrom(primary:dark?primaryColor:const Color(0xFF384D00))),
+    appBarTheme:AppBarTheme(backgroundColor:(dark?const Color(0xFF121212):Colors.white),foregroundColor:scheme.onSurface,elevation:0),
+    textButtonTheme:TextButtonThemeData(style:TextButton.styleFrom(foregroundColor:dark?primaryColor:const Color(0xFF384D00))),
     chipTheme:ThemeData(brightness:brightness).chipTheme.copyWith(selectedColor:primaryColor,secondarySelectedColor:primaryColor,secondaryLabelStyle:const TextStyle(color:Colors.black)),
     radioTheme:RadioThemeData(fillColor:MaterialStateProperty.resolveWith((states)=>states.contains(MaterialState.selected)?(dark?primaryColor:const Color(0xFF526600)):null)),
     dividerColor:dark?const Color(0xFF414141):const Color(0xFFE5E5E5),

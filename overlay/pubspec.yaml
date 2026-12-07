@@ -1,0 +1,23 @@
+name: job_finder_app
+description: Olive job discovery and career tools.
+publish_to: none
+version: 1.2.1+4
+environment:
+  sdk: ">=3.9.0 <4.0.0"
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_svg: ^2.2.1
+  google_fonts: ^6.3.2
+  xml: ^6.6.1
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+flutter:
+  uses-material-design: true
+  assets:
+    - lib/onboardingScreen/assets/
+    - lib/homeScreen/assets/icons/
+    - lib/homeScreen/assets/images/

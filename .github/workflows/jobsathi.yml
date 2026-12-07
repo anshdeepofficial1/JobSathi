@@ -1,15 +1,23 @@
-name: Build Olive
+name: Validate Olive / manual release
 on:
   push:
     branches: [main]
     paths: ['overlay/**', '.github/workflows/jobsathi.yml']
   workflow_dispatch:
+    inputs:
+      release_apk:
+        description: Build and publish a signed APK (only when explicitly selected)
+        type: boolean
+        required: true
+        default: false
 permissions:
-  contents: write
+  contents: read
 jobs:
   android:
     runs-on: ubuntu-22.04
     timeout-minutes: 35
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
@@ -23,15 +31,15 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '11'
+          java-version: '17'
       - uses: subosito/flutter-action@v2
         with:
-          flutter-version: '3.0.5'
+          flutter-version: '3.35.7'
           channel: stable
       - name: Install Android SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-31" "build-tools;30.0.3"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;35.0.0"
       - name: Integrate Olive features
         run: |
           cp -r project/overlay/lib/. original/lib/
@@ -39,24 +47,72 @@ jobs:
           cp -r project/overlay/android/res/. original/android/app/src/main/res/
           cp project/overlay/android/MainActivity.kt original/android/app/src/main/kotlin/com/example/job_finder_app/MainActivity.kt
           cp project/overlay/android/AndroidManifest.xml original/android/app/src/main/AndroidManifest.xml
-          sed -i '/^dependencies:/a\  xml: 5.3.1' original/pubspec.yaml
-          sed -i 's/applicationId "com.example.job_finder_app"/applicationId "com.oilver.govtjobs"/' original/android/app/build.gradle
+          cp project/overlay/android/{settings.gradle,build.gradle,gradle.properties} original/android/
+          cp project/overlay/android/app/build.gradle original/android/app/build.gradle
+          cp project/overlay/android/gradle/wrapper/gradle-wrapper.properties original/android/gradle/wrapper/gradle-wrapper.properties
+          cp project/overlay/pubspec.yaml original/pubspec.yaml
       - name: Test feeds, branding and appearance
         working-directory: original
         run: |
           flutter pub get
           flutter test test/olive_test.dart
-      - name: Compile Android release
+      - name: Validate Android manifest and Kotlin (no APK)
         working-directory: original
-        run: flutter build apk --release --build-name=1.2.0 --build-number=3
+        run: |
+          printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
+          cd android
+          ./gradlew :app:processDebugMainManifest :app:compileDebugKotlin --no-daemon
+          cd ..
+          python3 - <<'PY'
+          import pathlib, xml.etree.ElementTree as ET
+          ns = '{http://schemas.android.com/apk/res/android}'
+          manifests = list(pathlib.Path('build/app/intermediates/merged_manifest').rglob('AndroidManifest.xml'))
+          assert manifests, 'No merged manifest found'
+          for path in manifests:
+              root = ET.parse(path).getroot()
+              assert root.find('uses-sdk').get(ns+'targetSdkVersion') == '36', path
+              assert root.find('application').get(ns+'label') == 'Olive', path
+              assert root.get('package') == 'com.oilver.govtjobs', path
+          print('Merged manifest verified: Olive, target SDK 36, existing application ID.')
+          PY
+      - name: Configure production signing
+        if: github.event_name == 'workflow_dispatch' && inputs.release_apk
+        env:
+          OLIVE_KEYSTORE_BASE64: ${{ secrets.OLIVE_KEYSTORE_BASE64 }}
+          OLIVE_KEYSTORE_PASSWORD: ${{ secrets.OLIVE_KEYSTORE_PASSWORD }}
+          OLIVE_KEY_ALIAS: ${{ secrets.OLIVE_KEY_ALIAS }}
+          OLIVE_KEY_PASSWORD: ${{ secrets.OLIVE_KEY_PASSWORD }}
+        run: |
+          if [[ -z "$OLIVE_KEYSTORE_BASE64" || -z "$OLIVE_KEYSTORE_PASSWORD" || -z "$OLIVE_KEY_ALIAS" || -z "$OLIVE_KEY_PASSWORD" ]]; then
+            echo 'Configure the four Olive signing secrets before releasing.'
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$OLIVE_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/olive-release.jks"
+          echo "OLIVE_KEYSTORE_PATH=$RUNNER_TEMP/olive-release.jks" >> "$GITHUB_ENV"
+      - name: Compile signed Android release
+        if: github.event_name == 'workflow_dispatch' && inputs.release_apk
+        working-directory: original
+        env:
+          OLIVE_KEYSTORE_PASSWORD: ${{ secrets.OLIVE_KEYSTORE_PASSWORD }}
+          OLIVE_KEY_ALIAS: ${{ secrets.OLIVE_KEY_ALIAS }}
+          OLIVE_KEY_PASSWORD: ${{ secrets.OLIVE_KEY_PASSWORD }}
+        run: |
+          flutter build apk --release
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose build/app/outputs/flutter-apk/app-release.apk
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' && inputs.release_apk
         with:
           name: Olive-release
           path: original/build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
       - name: Publish release
+        if: github.event_name == 'workflow_dispatch' && inputs.release_apk
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp original/build/app/outputs/flutter-apk/app-release.apk Olive.apk
-          gh release create "olive-${GITHUB_RUN_ID}" Olive.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Olive – Government Careers" --notes "Government Careers, Simplified. New bottom navigation, logo-based welcome, government and private jobs, detailed requirements, persistent appearance, profile, applications, resume PDF and exam resources. Development-signed preview; official sites handle applications."
+          gh release create "olive-${GITHUB_RUN_ID}" Olive.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Olive" --notes "Android 16 API 36; runtime notification permissions; production-signed release."
+      - name: Remove temporary signing material
+        if: always()
+        run: rm -f "$RUNNER_TEMP/olive-release.jks"

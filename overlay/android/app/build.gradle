@@ -1,0 +1,45 @@
+plugins {
+    id "com.android.application"
+    id "org.jetbrains.kotlin.android"
+    id "dev.flutter.flutter-gradle-plugin"
+}
+
+android {
+    namespace "com.example.job_finder_app"
+    compileSdk 36
+    ndkVersion flutter.ndkVersion
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+    defaultConfig {
+        applicationId "com.oilver.govtjobs"
+        minSdk 23
+        targetSdk 36
+        versionCode flutter.versionCode
+        versionName flutter.versionName
+    }
+    // A release must use a durable signing key, not an ephemeral runner debug key.
+    def signingPath = System.getenv("OLIVE_KEYSTORE_PATH")
+    if (signingPath) {
+        signingConfigs {
+            release {
+                storeFile file(signingPath)
+                storePassword System.getenv("OLIVE_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("OLIVE_KEY_ALIAS")
+                keyPassword System.getenv("OLIVE_KEY_PASSWORD")
+            }
+        }
+        buildTypes {
+            release {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}
+flutter {
+    source '../..'
+}

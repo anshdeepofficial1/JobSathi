@@ -6,6 +6,7 @@ import 'package:job_finder_app/main.dart';
 import 'package:job_finder_app/sathi.dart';
 import 'package:job_finder_app/job_data.dart';
 void main() {
+ test('application display name is Olive only',(){expect(appName,'Olive');});
  test('RSS parser reads source title link and description',(){
   final result=parseFeed('Fixture','<rss><channel><item><title>Railway Recruitment</title><link>https://example.org/notice</link><description><![CDATA[<p>Official details</p>]]></description><pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate></item><item><title>Invalid URL</title><link>javascript:bad</link></item></channel></rss>');
   expect(result.length,1);
@@ -74,7 +75,7 @@ void main() {
  testWidgets('appearance controls switch and persist theme', (tester) async {
   const channel=MethodChannel('jobsathi/native');
   String saved='system';
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,(call) async {
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel,(call) async {
    if(call.method=='themeSet'){saved=call.arguments as String;return null;}
    if(call.method=='themeGet')return saved;
    return null;
@@ -92,7 +93,7 @@ void main() {
   appearance.value=ThemeMode.dark;
   await restoreAppearance();await tester.pumpAndSettle();
   expect(appearance.value,ThemeMode.system);
-  tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,null);
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel,null);
  });
  testWidgets('brand images are bundled', (tester) async {
   for(final name in ['olive_wordmark_black.png','olive_wordmark_white.png','olive_banner_mark.png','olive_icon.png']){

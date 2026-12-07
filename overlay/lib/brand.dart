@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'constants.dart';
 
-const appName = 'Olive – Government Careers';
+const appName = 'Olive';
 const brandTagline = 'Government Careers, Simplified.';
 const brandAssets = 'lib/homeScreen/assets/icons/';
 const _channel = MethodChannel('jobsathi/native');
