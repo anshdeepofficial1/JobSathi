@@ -1,0 +1,33 @@
+name: Android release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+      - name: Create distribution signing key
+        env:
+          SIGNING_KEY: ${{ secrets.JOBSATHI_SIGNING_KEY }}
+        run: |
+          if [ -n "$SIGNING_KEY" ]; then echo "$SIGNING_KEY" | base64 -d > app/release.jks; else keytool -genkeypair -keystore app/release.jks -storepass jobsathi-local -keypass jobsathi-local -alias jobsathi -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=JobSathi internal distribution"; fi
+      - run: gradle :app:lintRelease :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JobSathi-release
+          path: app/build/outputs/apk/release/*.apk
+      - name: Publish versioned APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "build-${GITHUB_RUN_NUMBER}" app/build/outputs/apk/release/*.apk --title "JobSathi build ${GITHUB_RUN_NUMBER}" --prerelease --notes "Installable internal distribution build. Stable signing key required for upgrades."
