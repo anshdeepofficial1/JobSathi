@@ -1,0 +1,57 @@
+name: Build JobSathi
+on:
+  push:
+    branches: [main]
+    paths: ['overlay/**', '.github/workflows/jobsathi.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: project
+      - uses: actions/checkout@v4
+        with:
+          repository: ManoVikram/Job-Finder-Portal
+          ref: 089ce295131465a1f400a6d774d471a67da92d4b
+          path: original
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.0.5'
+          channel: stable
+      - name: Install Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-31" "build-tools;30.0.3"
+      - name: Integrate features into original UI
+        run: |
+          cp -r project/overlay/lib/. original/lib/
+          cp project/overlay/android/MainActivity.kt original/android/app/src/main/kotlin/com/example/job_finder_app/MainActivity.kt
+          cp project/overlay/android/AndroidManifest.xml original/android/app/src/main/AndroidManifest.xml
+          sed -i '/^dependencies:/a\  xml: 5.3.1' original/pubspec.yaml
+          sed -i 's/applicationId "com.example.job_finder_app"/applicationId "com.jobsathi.app"/' original/android/app/build.gradle
+      - name: Build
+        working-directory: original
+        run: |
+          flutter pub get
+          flutter build apk --release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JobSathi-release
+          path: original/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp original/build/app/outputs/flutter-apk/app-release.apk JobSathi.apk
+          gh release create "jobsathi-${GITHUB_RUN_ID}" JobSathi.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "JobSathi — Government Jobs" --notes "Original UI style, live RSS vacancies, local profile, applications, resume PDF, document vault and exam resources. Development-signed preview; official sites handle applications."
