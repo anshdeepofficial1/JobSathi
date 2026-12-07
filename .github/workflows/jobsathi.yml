@@ -36,6 +36,9 @@ jobs:
         with:
           flutter-version: '3.35.7'
           channel: stable
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.11.1'
       - name: Install Android SDK
         run: |
           yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
@@ -54,6 +57,7 @@ jobs:
       - name: Test feeds, branding and appearance
         working-directory: original
         run: |
+          rm -f pubspec.lock
           flutter pub get
           flutter test test/olive_test.dart
       - name: Validate Android manifest and Kotlin (no APK)
@@ -61,7 +65,7 @@ jobs:
         run: |
           printf 'flutter.sdk=%s\nsdk.dir=%s\n' "$FLUTTER_ROOT" "$ANDROID_HOME" > android/local.properties
           cd android
-          ./gradlew :app:processDebugMainManifest :app:compileDebugKotlin --no-daemon
+          gradle :app:processDebugMainManifest :app:compileDebugKotlin --no-daemon
           cd ..
           python3 - <<'PY'
           import pathlib, xml.etree.ElementTree as ET
