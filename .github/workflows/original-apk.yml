@@ -1,0 +1,57 @@
+name: Build original Job Finder APK
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/original-apk.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  android:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ManoVikram/Job-Finder-Portal
+          ref: 089ce295131465a1f400a6d774d471a67da92d4b
+          path: original
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '11'
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.0.5'
+          channel: stable
+      - name: Install Android SDK platform
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-31" "build-tools;30.0.3"
+      - name: Build unmodified Flutter UI
+        working-directory: original
+        run: |
+          flutter pub get
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('android/app/src/main/AndroidManifest.xml')
+          s=p.read_text()
+          if 'android.permission.INTERNET' not in s:
+              s=s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application',1)
+              p.write_text(s)
+          PY
+          flutter build apk --release
+          git diff --exit-code -- lib
+      - name: Archive APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: JobFinder-original-apk
+          path: original/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+      - name: Publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp original/build/app/outputs/flutter-apk/app-release.apk JobFinder-original.apk
+          gh release create "original-ui-${GITHUB_RUN_ID}" JobFinder-original.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Job Finder — Original UI" --notes "Original Flutter UI at upstream commit 089ce295; preview APK using upstream development signing configuration."
