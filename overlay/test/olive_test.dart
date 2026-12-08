@@ -5,7 +5,29 @@ import 'package:job_finder_app/brand.dart';
 import 'package:job_finder_app/main.dart';
 import 'package:job_finder_app/sathi.dart';
 import 'package:job_finder_app/job_data.dart';
+import 'package:job_finder_app/career_profile.dart';
 void main() {
+ test('resume extraction does not invent unavailable details',(){
+   final p=extractResume('Ansh Singh\nansh@example.com\nEducation\nBCA Data Science\nSkills: Python, SQL\nProjects\nPortfolio');
+   expect(p['Full name'],'Ansh Singh');expect(p['Email'],'ansh@example.com');expect(p['Qualification'],'BCA Data Science');expect(p['Skills'],'Python, SQL');expect(p.containsKey('Date of birth'),false);
+ });
+ test('preferences reject unrelated sector and role and explicit low salary',(){
+   final p={'Career sector':'Private','Preferred roles':'Office / IT','Minimum salary':'20000'};
+   bool match(String sector,String title,String salary)=>matchesPreferences(p,sector:sector,title:title,category:'Private jobs',location:'India',salary:salary,employment:'Full time',workplace:'');
+   expect(match('Government','Software Engineer',''),false);
+   expect(match('Private','Nurse',''),false);
+   expect(match('Private','Software Engineer','INR 10000–15000 per month'),false);
+   expect(match('Private','Software Engineer','INR 30000 per month'),true);
+   expect(match('Private','Software Engineer',''),true);
+ });
+ test('ATS checklist and keyword matching reflect supplied information',(){
+   final a=assessResume({'Full name':'Ansh Singh','Email':'a@example.com','Skills':'Python, SQL'},'Python, Java');
+   expect(a.matched,['python']);expect(a.missing,['java']);expect(a.score,greaterThan(0));expect(a.score,lessThan(100));
+ });
+ test('extracts exam date, bond, selection and fee from source',(){
+   final r=extractRequirements('<p>Exam Date: 1 Jan 2027</p><p>Service Bond: 2 years</p><p>Selection process: Written test</p><p>Application fee: ₹500</p>');
+   expect(r['Exam date'],'1 Jan 2027');expect(r['Service bond'],'2 years');expect(r['Selection process'],'Written test');expect(r['Application fee'],'₹500');
+ });
  test('application display name is Olive only',(){expect(appName,'Olive');});
  test('RSS parser reads source title link and description',(){
   final result=parseFeed('Fixture','<rss><channel><item><title>Railway Recruitment</title><link>https://example.org/notice</link><description><![CDATA[<p>Official details</p>]]></description><pubDate>Mon, 07 Dec 2026 10:00:00 GMT</pubDate></item><item><title>Invalid URL</title><link>javascript:bad</link></item></channel></rss>');

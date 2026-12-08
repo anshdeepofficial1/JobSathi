@@ -39,6 +39,11 @@ Map<String,String> extractRequirements(String raw) {
     'Salary':r'(?:salary|pay scale|pay level|remuneration|stipend|compensation)\s*[:–-]?\s*((?:₹|Rs\.?|INR|USD|\$|£|€|Pay Level|Level|\d)[^\n]{0,120})',
     'Qualification':r'(?:educational qualification|qualification(?:s)?|eligibility criteria|education)\s*[:–-]\s*([^\n]{2,160})',
     'Deadline':r'(?:last date(?: to apply)?|application deadline|closing date)\s*[:–-]?\s*([^\n]{2,100})',
+    'Exam date':r'(?:exam(?:ination)? date|date of (?:the )?exam(?:ination)?|written test date)\s*[:–-]\s*([^\n]{2,100})',
+    'Application fee':r'(?:application fee|exam(?:ination)? fee)\s*[:–-]\s*([^\n]{2,160})',
+    'Selection process':r'(?:selection process|selection procedure|recruitment process)\s*[:–-]\s*([^\n]{2,180})',
+    'Service bond':r'(?:service bond|employment bond|bond period|bond requirement|bond)\s*[:–-]\s*([^\n]{2,160})',
+    'Benefits':r'(?:benefits|perks)\s*[:–-]\s*([^\n]{2,160})',
     'Vacancies':r'(?:total vacancies|total posts|number of vacancies)\s*[:–-]?\s*(\d[\d,]*)',
   };
   for(final e in patterns.entries){

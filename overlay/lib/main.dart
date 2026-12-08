@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'brand.dart';
+import 'sathi.dart';
 import 'constants.dart';
 import './onboardingScreen/onboarding_screen.dart';
 
@@ -31,12 +32,14 @@ class MyApp extends StatelessWidget {
     builder:(context,mode,_)=>MaterialApp(
       title:appName,debugShowCheckedModeBanner:false,
       theme:oliveTheme(Brightness.light),darkTheme:oliveTheme(Brightness.dark),themeMode:mode,
-      home:const OnboardingScreen(),
+      home:store.profile['Setup complete']==true?const SathiHome():const OnboardingScreen(),
     ),
   );
 }
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await restoreAppearance();
+  await store.load();
+  if(store.profile['Setup complete']==true)store.refresh();
   runApp(const MyApp());
 }
