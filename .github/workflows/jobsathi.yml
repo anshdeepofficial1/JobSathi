@@ -52,6 +52,7 @@ jobs:
           cp project/overlay/android/AndroidManifest.xml original/android/app/src/main/AndroidManifest.xml
           cp project/overlay/android/{settings.gradle,build.gradle,gradle.properties} original/android/
           cp project/overlay/android/app/build.gradle original/android/app/build.gradle
+          cp project/overlay/android/app/proguard-rules.pro original/android/app/proguard-rules.pro
           cp project/overlay/android/gradle/wrapper/gradle-wrapper.properties original/android/gradle/wrapper/gradle-wrapper.properties
           cp project/overlay/pubspec.yaml original/pubspec.yaml
       - name: Test feeds, branding and appearance
