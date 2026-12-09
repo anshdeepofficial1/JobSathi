@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'notice_parser.dart';
 
 const privateBoards = <String,List<String>>{
   'CRED':['cred','cred.club'],
@@ -50,6 +51,7 @@ Map<String,String> extractRequirements(String raw) {
     final match=RegExp(e.value,caseSensitive:false).firstMatch(text);
     if(match!=null){final value=(match.group(1)??(match.groupCount>1?match.group(2):null)??'').trim();if(value.isNotEmpty)result[e.key]=value;}
   }
+  result.addAll(structuredRequirements(raw));
   return result;
 }
 bool indiaLocation(String value) => RegExp(r'\b(india|bengaluru|bangalore|mumbai|delhi|gurugram|gurgaon|noida|hyderabad|pune|chennai|kolkata|ahmedabad|chandigarh|mohali|kochi|jaipur|indore|worldwide|anywhere)\b',caseSensitive:false).hasMatch(value);
@@ -64,7 +66,7 @@ List<Map<String,String>> parseLever(String employer,String raw) {
     final allLocations=categories['allLocations'];
     if(!indiaLocation('$location ${allLocations??""}'))continue;
     final title=(item['text']??'').toString(),url=(item['hostedUrl']??'').toString(),apply=(item['applyUrl']??'').toString();
-    if(title.isEmpty||Uri.tryParse(url)?.scheme!='https'||Uri.tryParse(apply)?.scheme!='https')continue;
+    if(title.isEmpty||Uri.tryParse(url)?.scheme!='https'||!isDirectApplication(apply,government:false,employerDomain:privateBoards[employer]?[1]??'',explicit:true))continue;
     final summary=<String>[(item['descriptionPlain']??item['description']??'').toString(),for(final list in (item['lists'] is List?item['lists'] as List:[]))if(list is Map)'${list['text']??""}\n${decodedText((list['content']??"").toString())}',(item['additionalPlain']??'').toString()].where((s)=>s.isNotEmpty).join('\n\n');
     final salary=(item['salaryDescriptionPlain']??'').toString();
     final range=item['salaryRange'];
@@ -76,11 +78,11 @@ List<Map<String,String>> parseLever(String employer,String raw) {
 }
 
 class EmployerLogo extends StatelessWidget {
-  final String employer,domain; final double size;
-  const EmployerLogo({Key? key,required this.employer,this.domain='',this.size=52}):super(key:key);
+  final String employer,domain; final double size; final bool government;
+  const EmployerLogo({Key? key,required this.employer,this.domain='',this.size=52,this.government=false}):super(key:key);
   @override Widget build(BuildContext context){
     const local={'Google':'GoogleLogo.png','Microsoft':'MicrosoftLogo.png','Apple':'AppleLogo.png','Spotify':'SpotifyLogo.png','PhonePe':'PhonePeLogo.png'};
-    final fallback=Center(child:Text(employer.trim().isEmpty?'?':employer.trim().split(RegExp(r'\s+')).take(2).map((w)=>w[0].toUpperCase()).join(),style:TextStyle(fontSize:size*.28,fontWeight:FontWeight.w800,color:const Color(0xFF253600))));
-    return Container(width:size,height:size,padding:EdgeInsets.all(size*.13),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(size*.27),border:Border.all(color:const Color(0xFFE5E8DE))),child:local.containsKey(employer)?Image.asset('lib/homeScreen/assets/images/${local[employer]}',fit:BoxFit.contain,errorBuilder:(_,__,___)=>fallback):domain.isNotEmpty?Image.network('https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(domain)}&sz=128',fit:BoxFit.contain,errorBuilder:(_,__,___)=>fallback):fallback);
+    final fallback=government?Icon(Icons.account_balance_rounded,size:size*.55,color:const Color(0xFF344900)):Center(child:Text(employer.trim().isEmpty?'?':employer.trim().split(RegExp(r'\s+')).take(2).map((w)=>w[0].toUpperCase()).join(),style:TextStyle(fontSize:size*.28,fontWeight:FontWeight.w800,color:const Color(0xFF253600))));
+    return Container(width:size,height:size,padding:EdgeInsets.all(size*.13),decoration:BoxDecoration(color:Colors.white,borderRadius:BorderRadius.circular(size*.27),border:Border.all(color:const Color(0xFFE5E8DE))),child:government?fallback:local.containsKey(employer)?Image.asset('lib/homeScreen/assets/images/${local[employer]}',fit:BoxFit.contain,errorBuilder:(_,__,___)=>fallback):domain.isNotEmpty?Image.network('https://www.google.com/s2/favicons?domain=${Uri.encodeComponent(domain)}&sz=128',fit:BoxFit.contain,errorBuilder:(_,__,___)=>fallback):fallback);
   }
 }

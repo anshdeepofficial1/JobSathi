@@ -1,36 +1,87 @@
-/// Local, deterministic profile extraction and matching. Missing data stays missing.
+/// Resume import is local and evidence-based. The review screen remains the authority.
+/// Retains multiline sections and all links without inventing contact or demographic data.
 Map<String,String> extractResume(String input) {
-  final text=input.replaceAll('\r','');
+  final text=input.replaceAll('\r','').replaceAll('\u00a0',' ').replaceAll('\u200b','');
   final lines=text.split('\n').map((s)=>s.trim()).where((s)=>s.isNotEmpty).toList();
   final out=<String,String>{};
-  void read(String key,RegExp pattern){final m=pattern.firstMatch(text);if(m!=null)out[key]=m.group(1)!.trim();}
-  read('Email',RegExp(r'([\w.+-]+@[\w.-]+\.[A-Za-z]{2,})'));
-  read('Phone',RegExp(r'(?:^|\s)((?:\+91[ -]?)?[6-9]\d{4}[ -]?\d{5})(?!\d)',multiLine:true));
-  read('Full name',RegExp(r'^\s*(?:full name|name)\s*:\s*([^\n]+)',caseSensitive:false,multiLine:true));
-  if(!out.containsKey('Full name')){
-    for(final line in lines.take(4)){if(RegExp(r'^[A-Za-z][A-Za-z .’-]{2,65}$').hasMatch(line)&&line.split(RegExp(r'\s+')).length>=2&&!RegExp(r'resume|curriculum|profile|developer|engineer|student|summary|contact|designer|manager|analyst',caseSensitive:false).hasMatch(line)){out['Full name']=line;break;}}
-  }
-  final sections=<String,String>{
-    'Qualification':r'education(?:al qualifications?)?|academic background|qualifications?',
-    'Experience':r'(?:work |professional |employment )?experience|internships?',
-    'Skills':r'(?:technical |professional |core )?skills|technologies|competencies',
-    'Projects':r'(?:personal |academic |professional )?projects',
-    'Certifications':r'certificates?|certifications?|courses',
-    'Languages':r'languages',
-    'Achievements':r'achievements|awards',
-    'Summary':r'(?:professional |career )?summary|objective|profile',
+  final headings=<String,String>{
+    'Qualification':r'education(?:al qualifications?)?|academic(?: background| qualifications?| history)?|qualifications?|educational background',
+    'Experience':r'(?:work|professional|relevant|employment|industry|career) experience|experience|work history|employment history|internships?|professional experience & internships',
+    'Skills':r'(?:(?:technical|professional|core|soft|key|computer|relevant|hard) )?skills(?: & (?:tools|technologies))?|technologies|tech stack|technical proficiencies|competencies|technical expertise',
+    'Projects':r'(?:(?:personal|academic|professional|selected|featured|key|major|relevant|side|development) )?projects(?: & portfolio)?|portfolio projects|portfolio|project experience',
+    'Certifications':r'certificates?|certifications?(?: & training)?|courses|training(?: & certifications?)?|licenses & certifications',
+    'Languages':r'languages(?: known| spoken)?|language proficiency',
+    'Achievements':r'achievements(?: & awards)?|honou?rs(?: & awards)?|awards(?: & achievements)?|accomplishments|recognitions?',
+    'Summary':r'(?:professional |career |personal )?summary|(?:career )?objective|profile|about me|professional profile',
+    'Professional links':r'(?:professional |social )?links|online profiles|contact links|websites',
+    '_contact':r'contact(?: information| details)?|personal (?:details|information)',
+    '_other':r'interests|hobbies|references|declaration|additional information|extracurricular activities|volunteering|publications',
   };
+  String normalize(String line)=>line.replaceAll(RegExp(r'^[\s•●▪◦·◆■★*]+'),'').replaceAll(RegExp(r'\s+'),' ').trim();
+  String? heading(String line){
+    final l=normalize(line).replaceAll(RegExp(r'[:–—-]\s*$'),'').trim();
+    for(final e in headings.entries){if(RegExp('^(?:${e.value})\$',caseSensitive:false).hasMatch(l))return e.key;}
+    return null;
+  }
+  void append(String k,String value){
+    if(k.startsWith('_')||value.trim().isEmpty)return;
+    final v=value.trim();final old=out[k];
+    if(old==null){out[k]=v;}else if(!old.split('\n').contains(v)){out[k]='$old\n$v';}
+  }
+  void read(String key,RegExp pattern){final m=pattern.firstMatch(text);if(m!=null){final v=m.group(1)?.trim()??'';if(v.isNotEmpty)out[key]=v;}}
+  read('Email',RegExp(r'([A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,})',caseSensitive:false));
+  final phones=RegExp(r'(?:^|[^\d])((?:\+91[ .-]?|\(\+91\)[ .-]?)?[6-9]\d{4}[ .-]?\d{5})(?!\d)',multiLine:true);
+  for(final m in phones.allMatches(text)){final candidate=m.group(1)!;if(candidate.replaceAll(RegExp(r'\D'),'').length>=10){out['Phone']=candidate;break;}}
+  read('Full name',RegExp(r'^\s*(?:full name|name)\s*[:–—-]\s*([^\n]+)',caseSensitive:false,multiLine:true));
+  if(!out.containsKey('Full name')){
+    for(final line in lines.take(6)){
+      if(heading(line)!=null)continue;
+      // A name should be a short independent heading, never an arbitrary job title or sentence.
+      final candidate=line.split(RegExp(r'[|•]')).first.trim();
+      if(RegExp(r"^[A-Za-z\u00c0-\u024f\u0900-\u097f\u0a00-\u0a7f][A-Za-z\u00c0-\u024f\u0900-\u097f\u0a00-\u0a7f .’'\-]{2,65}$",unicode:true).hasMatch(candidate)&&candidate.split(RegExp(r'\s+')).length>=2&&candidate.split(RegExp(r'\s+')).length<=5&&
+          !RegExp(r'\b(?:resume|curriculum|vitae|profile|developer|engineer|student|summary|contact|designer|manager|analyst|specialist|professional|intern|graduate|university|college|portfolio|technology|science)\b',caseSensitive:false).hasMatch(candidate)){
+        out['Full name']=candidate;break;
+      }
+    }
+  }
+  read('Date of birth',RegExp(r'(?:date of birth|DOB)\s*[:–—-]\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})',caseSensitive:false));
+  read('Category',RegExp(r'^\s*(?:reservation category|category)\s*[:–—-]\s*(General|SC|ST|OBC(?:-NCL)?|EWS|UR)\b',caseSensitive:false,multiLine:true));
+  read('State',RegExp(r'^\s*(?:state|state of residence)\s*[:–—-]\s*([^\n|]+)',caseSensitive:false,multiLine:true));
+  read('District',RegExp(r'^\s*(?:district|city|location)\s*[:–—-]\s*([^\n|]+)',caseSensitive:false,multiLine:true));
+  read('Address',RegExp(r'^\s*address\s*[:–—-]\s*([^\n]+)',caseSensitive:false,multiLine:true));
+  read('Nationality',RegExp(r'^\s*nationality\s*[:–—-]\s*([^\n]+)',caseSensitive:false,multiLine:true));
+  final links=<String>{};
+  final linkPattern=RegExp(r'(?:(?:https?://|www\.)[^\s<>|,;]+|(?:linkedin\.com/in/|github\.com/|gitlab\.com/|[a-z0-9-]+\.(?:vercel\.app|netlify\.app|github\.io))[^\s<>|,;]*)',caseSensitive:false);
+  for(final m in linkPattern.allMatches(text)){final v=m.group(0)!.replaceAll(RegExp(r'[.,;:)\]]+$'),'');links.add(v.startsWith('http')?v:'https://$v');}
   String? current;
   for(final line in lines){
+    final l=normalize(line);
+    if(l.isEmpty)continue;
+    final exact=heading(l);
+    if(exact!=null){current=exact;continue;}
     bool matched=false;
-    for(final e in sections.entries){
-      final m=RegExp('^(?:${e.value})\\s*[:–-]?\\s*(.*)\$',caseSensitive:false).firstMatch(line);
-      if(m!=null && (m.group(1)!.isEmpty||line.contains(':'))){current=e.key;final v=m.group(1)!.trim();if(v.isNotEmpty)out[current]=v;matched=true;break;}
+    for(final e in headings.entries){
+      final m=RegExp('^(?:${e.value})\\s*[:–—]\\s*(.+)\$',caseSensitive:false).firstMatch(l);
+      if(m!=null){current=e.key;append(e.key,m.group(1)!);matched=true;break;}
     }
-    if(!matched&&current!=null){if(!line.contains('@'))out[current]=[out[current]??'',line].where((s)=>s.isNotEmpty).join('\n');}
+    if(matched)continue;
+    if(RegExp(r'^(?:email|phone|mobile|contact|address|location|date of birth|dob|nationality|category|state|district|name)\s*[:–—-]',caseSensitive:false).hasMatch(l))continue;
+    if(out['Full name']==l||l==out['Email']||l==out['Phone'])continue;
+    if(current!=null){append(current,line);}
   }
-  read('Professional links',RegExp(r'((?:https?://)?(?:www\.)?(?:linkedin\.com/in/|github\.com/)[^\s,;]+)',caseSensitive:false));
-  read('Date of birth',RegExp(r'(?:date of birth|DOB)\s*[:–-]\s*(\d{1,2}[/.-]\d{1,2}[/.-]\d{4}|\d{4}-\d{2}-\d{2})',caseSensitive:false));
+  if(links.isNotEmpty){out['Professional links']=links.join('\n');}
+  final education=out['Qualification']??'';
+  if(education.isNotEmpty){
+    // Capture explicit institution and dates only within education (not experience/projects).
+    final university=education.split('\n').firstWhere((l)=>RegExp(r'\b(?:university|college|institute|school|polytechnic)\b',caseSensitive:false).hasMatch(l),orElse:()=> '');
+    if(university.isNotEmpty)out['University / School']=university.trim();
+    final year=RegExp(r'(?:graduation|expected(?: graduation)?|passing|completed|class of)\s*[:–-]?\s*(20\d{2})',caseSensitive:false).firstMatch(education);
+    if(year!=null)out['Graduation year']=year.group(1)!;
+    else {
+      final range=RegExp(r'\b20\d{2}\s*(?:-|–|—|to)\s*(20\d{2})\b').firstMatch(education);
+      if(range!=null)out['Graduation year']=range.group(1)!;
+    }
+  }
   return out;
 }
 List<String> terms(String value)=>value.toLowerCase().split(RegExp(r'[,;\n]+')).map((s)=>s.trim()).where((s)=>s.isNotEmpty).toList();

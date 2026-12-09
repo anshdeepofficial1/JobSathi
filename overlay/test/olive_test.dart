@@ -6,6 +6,8 @@ import 'package:job_finder_app/main.dart';
 import 'package:job_finder_app/sathi.dart';
 import 'package:job_finder_app/job_data.dart';
 import 'package:job_finder_app/career_profile.dart';
+import 'package:job_finder_app/notice_parser.dart';
+import 'package:job_finder_app/portfolio.dart';
 void main() {
  test('resume extraction does not invent unavailable details',(){
    final p=extractResume('Ansh Singh\nansh@example.com\nEducation\nBCA Data Science\nSkills: Python, SQL\nProjects\nPortfolio');
@@ -27,6 +29,47 @@ void main() {
  test('extracts exam date, bond, selection and fee from source',(){
    final r=extractRequirements('<p>Exam Date: 1 Jan 2027</p><p>Service Bond: 2 years</p><p>Selection process: Written test</p><p>Application fee: ₹500</p>');
    expect(r['Exam date'],'1 Jan 2027');expect(r['Service bond'],'2 years');expect(r['Selection process'],'Written test');expect(r['Application fee'],'₹500');
+ });
+ test('resume import preserves distinct multiline sections and professional links',(){
+   final p=extractResume('ANSH SINGH\nWeb Developer\nansh@example.com | +91 98765 43210\nPROFESSIONAL SUMMARY\nBuilding accessible applications.\nEDUCATION\nBachelor of Computer Applications\nExample University\n2024 – 2027\nTECHNICAL SKILLS\nDart, Flutter, Python\nSELECTED PROJECTS\nOlive — Job search app\nhttps://github.com/example/olive\nAWARDS & ACHIEVEMENTS\nBest project award\nLANGUAGES\nEnglish, Punjabi\nREFERENCES\nAvailable on request\nhttps://example.vercel.app');
+   expect(p['Full name'],'ANSH SINGH');expect(p['Email'],'ansh@example.com');expect(p['Phone'],'+91 98765 43210');
+   expect(p['University / School'],'Example University');expect(p['Graduation year'],'2027');
+   expect(p['Skills'],'Dart, Flutter, Python');expect(p['Projects'],contains('Olive'));expect(p['Achievements'],'Best project award');expect(p['Languages'],'English, Punjabi');
+   expect(p['Professional links'],contains('https://github.com/example/olive'));expect(p['Professional links'],contains('https://example.vercel.app'));expect(p.containsKey('Category'),false);
+ });
+ test('recruitment table preserves category fee, bond and salary',(){
+   final r=extractRequirements('<article><h2>Application Fee</h2><table><tr><td>General / OBC</td><td>₹500</td></tr><tr><td>SC / ST / PwBD</td><td>Nil</td></tr></table><h2>Salary</h2><p>₹35,400 per month</p><table><tr><td>Service Bond</td><td>2 years</td></tr><tr><td>Age Limit</td><td>18–27 years</td></tr></table><p>SC/ST: 5 years relaxation</p><h2>Important Links</h2></article>');
+   expect(r['Application fee'],contains('General / OBC: ₹500'));expect(r['SC application fee'],'SC / ST / PwBD: Nil');
+   expect(r['Salary'],'₹35,400 per month');expect(r['Service bond'],'2 years');expect(r['SC age relaxation'],'SC/ST: 5 years relaxation');
+ });
+ test('direct application excludes aggregators, PDFs, root sites and redirect tricks',(){
+   final x=extractNoticeLinks('<article><table><tr><td>Apply Online</td><td><a href="https://ssc.gov.in/portal/application/123">Click Here</a></td></tr><tr><td>Apply Online</td><td><a href="https://www.freejobalert.com/apply/123">Click Here</a></td></tr><tr><td>Apply Online</td><td><a href="https://ssc.gov.in/">Click Here</a></td></tr><tr><td>Apply Now</td><td><a href="https://ssc.gov.in/redirect?url=https://freejobalert.com/">Click here</a></td></tr><tr><td>Official Notification</td><td><a href="https://ssc.gov.in/notice.pdf">Download</a></td></tr></table></article>','https://freejobalert.com/example',government:true,employerDomain:'ssc.gov.in');
+   expect(x.applications,['https://ssc.gov.in/portal/application/123']);expect(x.officialNotices,['https://ssc.gov.in/notice.pdf']);
+   expect(isDirectApplication('https://jobs.lever.co/cred/123/apply',government:false,employerDomain:'cred.club'),true);
+   expect(isDirectApplication('https://ssc.gov.in.evil.example/apply',government:true,employerDomain:'ssc.gov.in'),false);
+ });
+ test('portfolio entries remain separate from private profile and update resume content',(){
+   final p=<String,dynamic>{'Full name':'Example Person','Email':'private@example.com','Category':'SC','Projects':'Imported project','Portfolio items':[const PortfolioItem(id:'1',kind:'Project',title:'New app',description:'Built in Flutter').toJson(),const PortfolioItem(id:'2',kind:'Achievement',title:'Hackathon winner').toJson()]};
+   expect(portfolioItems(p).length,2);expect(portfolioShareText(p),contains('New app'));expect(portfolioShareText(p),isNot(contains('private@example.com')));expect(portfolioShareText(p),isNot(contains('SC')));
+   expect(profileForResume(p)['Projects'],contains('Imported project'));expect(profileForResume(p)['Projects'],contains('New app'));expect(profileForResume(p)['Achievements'],contains('Hackathon winner'));
+ });
+ testWidgets('private Apply Now opens only the employer application URL', (tester) async {
+  const channel=MethodChannel('jobsathi/native');String opened='';
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel,(call) async {
+    if(call.method=='open')opened=call.arguments as String;return null;
+  });
+  final job=Vacancy('Software Engineer','https://jobs.lever.co/cred/123','CRED careers','Salary: INR 40000 per month','',sector:'Private',employer:'CRED',applyUrl:'https://jobs.lever.co/cred/123/apply',domain:'');
+  await tester.pumpWidget(MaterialApp(theme:oliveTheme(Brightness.light,useGoogleFonts:false),home:JobDetailsPage(job:job)));
+  final button=find.text('Apply now • official portal');expect(button,findsOneWidget);await tester.tap(button);await tester.pumpAndSettle();expect(opened,'https://jobs.lever.co/cred/123/apply');
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel,null);
+ });
+ testWidgets('portfolio editor saves a structured achievement', (tester) async {
+  PortfolioItem? item;
+  await tester.pumpWidget(MaterialApp(theme:oliveTheme(Brightness.light,useGoogleFonts:false),home:Builder(builder:(c)=>Scaffold(body:TextButton(onPressed:()async{item=await Navigator.push<PortfolioItem>(c,MaterialPageRoute(builder:(_)=>const PortfolioEditor(kind:'Achievement')));},child:const Text('Add'))))));
+  await tester.tap(find.text('Add'));await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextFormField).first,'Hackathon');
+  await tester.ensureVisible(find.text('Save to portfolio'));await tester.tap(find.text('Save to portfolio'));await tester.pumpAndSettle();
+  expect(item?.kind,'Achievement');expect(item?.title,'Hackathon');
  });
  test('application display name is Olive only',(){expect(appName,'Olive');});
  test('RSS parser reads source title link and description',(){

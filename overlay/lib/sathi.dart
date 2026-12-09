@@ -8,6 +8,8 @@ import 'package:xml/xml.dart';
 import 'constants.dart';
 import 'brand.dart';
 import 'job_data.dart';
+import 'notice_parser.dart';
+import 'portfolio.dart';
 import 'career_profile.dart';
 import 'setup.dart';
 
@@ -59,7 +61,12 @@ List<Vacancy> parseFeed(String name,String raw) {
   final doc=XmlDocument.parse(raw);
   final items=doc.findAllElements('item');
   String val(XmlElement e,String k)=>e.getElement(k)?.text??'';
-  return items.map((e)=>Vacancy(clean(val(e,'title')),val(e,'link').trim(),name,decodedText(val(e,'description')),val(e,'pubDate'))).where((j)=>j.title.isNotEmpty && ['http','https'].contains(Uri.tryParse(j.url)?.scheme)).toList();
+  return items.map((e){
+    final title=clean(val(e,'title')),url=val(e,'link').trim(),description=val(e,'description');
+    final domain=employerDomains[employerFor(title)]??'';
+    final applications=extractNoticeLinks(description,url,government:true,employerDomain:domain).applications;
+    return Vacancy(title,url,name,noticeLines(description).join('\n'),val(e,'pubDate'),applyUrl:applications.isEmpty?'':applications.first);
+  }).where((j)=>j.title.isNotEmpty && ['http','https'].contains(Uri.tryParse(j.url)?.scheme)).toList();
 }
 class SathiStore extends ChangeNotifier {
   Map<String,dynamic> profile={};
@@ -158,9 +165,9 @@ class _SathiHomeState extends State<SathiHome> {
       const SizedBox(height:24),
       heading('More matching jobs',()=>select(1)),const SizedBox(height:12),
       ...[for(var i=0;i<6;i++)...[if(i<government.length)government[i],if(i<private.length)private[i]]].take(8).map((j)=>jobTile(context,j)),
-      section('Your career toolkit',Wrap(spacing:8,runSpacing:8,children:[for(final item in <List<dynamic>>[['Profile',const ProfilePage()],['Resumes',const ResumePage()],['ATS check',const AtsPage()],['Premium',const PremiumPage()],['Applications',const ApplicationsPage()],['Exam prep',const PrepPage()],['Official sites',const PortalsPage()]])ActionChip(backgroundColor:primaryColor,label:Text(item[0],style:const TextStyle(color:Colors.black)),onPressed:()=>go(context,item[1]))]))
+      section('Your career toolkit',Wrap(spacing:8,runSpacing:8,children:[for(final item in <List<dynamic>>[['Profile',const PortfolioPage()],['Resumes',const ResumePage()],['ATS check',const AtsPage()],['Premium',const PremiumPage()],['Applications',const ApplicationsPage()],['Exam prep',const PrepPage()],['Official sites',const PortalsPage()]])ActionChip(backgroundColor:primaryColor,label:Text(item[0],style:const TextStyle(color:Colors.black)),onPressed:()=>go(context,item[1]))]))
     ]));
-    final pages=[home,const JobListPage(),const JobListPage(savedOnly:true),const ApplicationsPage(),const ProfilePage()];
+    final pages=[home,const JobListPage(),const JobListPage(savedOnly:true),const ApplicationsPage(),const PortfolioPage()];
     final labels=['Home','Explore','Saved','Applied','Profile'];
     final icons=[Icons.home_outlined,Icons.search,Icons.bookmark_border,Icons.assignment_outlined,Icons.person_outline];
     return Scaffold(key:scaffoldKey,
@@ -181,8 +188,8 @@ class _SathiHomeState extends State<SathiHome> {
   Widget _sectorCard(String label,int count,IconData icon,VoidCallback tap)=>InkWell(onTap:tap,borderRadius:BorderRadius.circular(23),child:Container(padding:const EdgeInsets.all(16),decoration:BoxDecoration(color:oliveMutedSurface(context),borderRadius:BorderRadius.circular(23)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(icon,size:28),const SizedBox(height:10),Text(label,style:const TextStyle(fontWeight:FontWeight.bold,fontSize:16)),Text('$count listings',style:const TextStyle(fontSize:12)),const SizedBox(height:4),const Icon(Icons.arrow_forward,size:17)])));
 }
 Widget heading(String title,VoidCallback tap)=>Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Flexible(child:Text(title,style:const TextStyle(fontSize:26))),ActionChip(label:const Text('See all'),onPressed:tap)]);
-Widget featured(BuildContext c,Vacancy j)=>InkWell(onTap:()=>details(c,j),borderRadius:BorderRadius.circular(30),child:Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:j.sector=='Private'?const Color(0xFF232323):byjusColor,borderRadius:BorderRadius.circular(30)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[EmployerLogo(employer:j.employer,domain:j.domain),const SizedBox(width:12),Expanded(child:Text(j.employer,style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.bold))),const Icon(Icons.north_east,color:Colors.white)]),const SizedBox(height:16),Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('${j.sector} • ${j.location.isEmpty?j.type:j.location}',style:const TextStyle(color:Colors.white70)),if(j.salary.isNotEmpty)Text(j.salary,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white))])));
-Widget jobTile(BuildContext c,Vacancy j)=>Container(margin:const EdgeInsets.only(bottom:12),decoration:BoxDecoration(color:oliveSurface(c),borderRadius:BorderRadius.circular(20),border:Border.all(color:Theme.of(c).dividerColor)),child:ListTile(contentPadding:const EdgeInsets.all(12),leading:EmployerLogo(employer:j.employer,domain:j.domain),title:Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${j.employer} • ${j.sector}${j.location.isEmpty?"":"\n${j.location}"}'),trailing:IconButton(tooltip:store.saved.contains(j.url)?'Unsave job':'Save job',icon:Icon(store.saved.contains(j.url)?Icons.bookmark:Icons.bookmark_border),onPressed:(){if(!store.saved.add(j.url))store.saved.remove(j.url);store.update();}),onTap:()=>details(c,j)));
+Widget featured(BuildContext c,Vacancy j)=>InkWell(onTap:()=>details(c,j),borderRadius:BorderRadius.circular(30),child:Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:j.sector=='Private'?const Color(0xFF232323):byjusColor,borderRadius:BorderRadius.circular(30)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[EmployerLogo(employer:j.employer,domain:j.domain,government:j.sector=='Government'),const SizedBox(width:12),Expanded(child:Text(j.employer,style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.bold))),const Icon(Icons.north_east,color:Colors.white)]),const SizedBox(height:16),Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('${j.sector} • ${j.location.isEmpty?j.type:j.location}',style:const TextStyle(color:Colors.white70)),if(j.salary.isNotEmpty)Text(j.salary,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white))])));
+Widget jobTile(BuildContext c,Vacancy j)=>Container(margin:const EdgeInsets.only(bottom:12),decoration:BoxDecoration(color:oliveSurface(c),borderRadius:BorderRadius.circular(20),border:Border.all(color:Theme.of(c).dividerColor)),child:ListTile(contentPadding:const EdgeInsets.all(12),leading:EmployerLogo(employer:j.employer,domain:j.domain,government:j.sector=='Government'),title:Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${j.employer} • ${j.sector}${j.location.isEmpty?"":"\n${j.location}"}'),trailing:IconButton(tooltip:store.saved.contains(j.url)?'Unsave job':'Save job',icon:Icon(store.saved.contains(j.url)?Icons.bookmark:Icons.bookmark_border),onPressed:(){if(!store.saved.add(j.url))store.saved.remove(j.url);store.update();}),onTap:()=>details(c,j)));
 void details(BuildContext context,Vacancy j)=>go(context,JobDetailsPage(job:j));
 class JobDetailsPage extends StatefulWidget {
   final Vacancy job;
@@ -191,9 +198,10 @@ class JobDetailsPage extends StatefulWidget {
 }
 class _JobDetailsPageState extends State<JobDetailsPage> {
   Map<String,String> requirements={};
+  List<String> applicationLinks=[],officialNotices=[];
   bool busy=false,failed=false;
   Vacancy get job=>widget.job;
-  @override void initState(){super.initState();requirements=extractRequirements(job.summary);if(job.salary.isNotEmpty)requirements['Salary']=job.salary;if(job.sector=='Government')loadNotice();}
+  @override void initState(){super.initState();requirements=extractRequirements(job.summary);if(job.salary.isNotEmpty)requirements['Salary']=job.salary;if(job.applyUrl.isNotEmpty&&isDirectApplication(job.applyUrl,government:job.sector=='Government',employerDomain:job.domain,explicit:true))applicationLinks=[job.applyUrl];if(job.sector=='Government'||applicationLinks.isEmpty)loadNotice();}
   Future<void> loadNotice() async {
     setState(()=>busy=true);
     try{
@@ -201,7 +209,8 @@ class _JobDetailsPageState extends State<JobDetailsPage> {
       // Read table rows and paragraphs from the actual source notice, not unrelated navigation.
       final body=raw.replaceAll(RegExp(r'<(script|style|nav|header|footer)\b[^>]*>.*?</\1>',caseSensitive:false,dotAll:true),'');
       final extracted=extractRequirements(body);
-      if(mounted)setState((){requirements.addAll(extracted);busy=false;failed=false;});
+      final links=extractNoticeLinks(body,job.url,government:job.sector=='Government',employerDomain:job.domain);
+      if(mounted)setState((){requirements.addAll(extracted);applicationLinks={...applicationLinks,...links.applications}.toList();officialNotices=links.officialNotices;busy=false;failed=false;});
     }catch(_){if(mounted)setState((){busy=false;failed=true;});}
   }
   Future<void> remind(BuildContext c) async {
@@ -223,24 +232,30 @@ class _JobDetailsPageState extends State<JobDetailsPage> {
   Widget detailRow(String name,String value,IconData icon)=>Padding(padding:const EdgeInsets.symmetric(vertical:10),child:Row(crossAxisAlignment:CrossAxisAlignment.start,children:[Icon(icon,size:21),const SizedBox(width:12),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name,style:const TextStyle(fontSize:12,color:Colors.grey)),const SizedBox(height:3),Text(value,style:const TextStyle(fontWeight:FontWeight.w600))]))]));
   @override Widget build(BuildContext c)=>AnimatedBuilder(animation:store,builder:(c,_)=>Scaffold(appBar:AppBar(title:const Text('Job details'),actions:[IconButton(tooltip:'Save job',icon:Icon(store.saved.contains(job.url)?Icons.bookmark:Icons.bookmark_border),onPressed:(){if(!store.saved.add(job.url))store.saved.remove(job.url);store.update();})]),
     body:ListView(padding:const EdgeInsets.all(20),children:[
-      Center(child:EmployerLogo(employer:job.employer,domain:job.domain,size:84)),const SizedBox(height:14),
+      Center(child:EmployerLogo(employer:job.employer,domain:job.domain,size:84,government:job.sector=='Government')),const SizedBox(height:14),
       Text(job.title,textAlign:TextAlign.center,style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),const SizedBox(height:6),
       Text('${job.employer} • ${job.sector}',textAlign:TextAlign.center),
       const SizedBox(height:20),
       section('Job overview',Column(children:[
-        detailRow('Sector',job.sector,Icons.business_center_outlined),
+        detailRow('Sector',job.sector,job.sector=='Government'?Icons.account_balance:Icons.business_center_outlined),
         detailRow('Location',job.location.isEmpty?'Not specified':job.location,Icons.location_on_outlined),
         detailRow('Employment type',job.employment.isEmpty?'Not specified':job.employment,Icons.schedule),
         if(job.workplace.isNotEmpty)detailRow('Workplace',job.workplace,Icons.laptop_mac),
-        for(final item in <String,IconData>{'Salary':Icons.payments_outlined,'Age requirement':Icons.person_outline,'Experience':Icons.work_outline,'Qualification':Icons.school_outlined,'Vacancies':Icons.people_outline,'Deadline':Icons.event_outlined,'Exam date':Icons.calendar_today_outlined,'Application fee':Icons.receipt_long_outlined,'Selection process':Icons.fact_check_outlined,'Service bond':Icons.description_outlined,'Benefits':Icons.card_giftcard_outlined}.entries)
-          detailRow(item.key,requirements[item.key]??(busy?'Checking notice…':'Not disclosed / see source'),item.value),
+        for(final item in <String,IconData>{'Salary':Icons.payments_outlined,'Age requirement':Icons.person_outline,'Experience':Icons.work_outline,'Qualification':Icons.school_outlined,'Vacancies':Icons.people_outline,'Deadline':Icons.event_outlined,'Exam date':Icons.calendar_today_outlined,'Application fee':Icons.receipt_long_outlined,if(job.sector=='Government')'SC application fee':Icons.account_balance_wallet_outlined,if(job.sector=='Government')'SC age relaxation':Icons.person_outline,'Selection process':Icons.fact_check_outlined,'Service bond':Icons.description_outlined,'Benefits':Icons.card_giftcard_outlined}.entries)
+          detailRow(item.key,requirements[item.key]??(busy?'Checking notice…':'Not specified in published listing'),item.value),
         if(busy)const LinearProgressIndicator(),
         if(failed)TextButton.icon(onPressed:loadNotice,icon:const Icon(Icons.refresh),label:const Text('Retry notice details')),
       ])),
       section('Job description & responsibilities',Text(job.summary.isEmpty?'Read the complete source notice for role responsibilities.':job.summary)),
+      section('Official application',Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        if(busy)const Text('Checking the recruitment notice for the direct application link.'),
+        if(!busy&&applicationLinks.isEmpty)const Text('No direct official application link is available from this notice. Olive will not redirect you to an aggregator as an application.'),
+        for(final link in applicationLinks)ListTile(contentPadding:EdgeInsets.zero,leading:Icon(job.sector=='Government'?Icons.account_balance_outlined:Icons.business_center_outlined),title:const Text('Apply on recruitment portal'),subtitle:Text(Uri.parse(link).host),trailing:const Icon(Icons.open_in_new),onTap:()=>openLink(c,link)),
+        for(final link in officialNotices)ListTile(contentPadding:EdgeInsets.zero,leading:const Icon(Icons.description_outlined),title:const Text('Official recruitment notice / website'),subtitle:Text(Uri.parse(link).host),trailing:const Icon(Icons.open_in_new),onTap:()=>openLink(c,link)),
+      ])),
       section('Source & verification',Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(job.source),if(job.date.isNotEmpty)Text(job.date),const SizedBox(height:8),const Text('Requirements are extracted from the published listing and may be incomplete. Verify the full notice before applying.'),TextButton.icon(onPressed:()=>openLink(c,job.url),icon:const Icon(Icons.open_in_new),label:const Text('Read original listing'))])),
     ]),
-    bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(20,8,20,12),child:Column(mainAxisSize:MainAxisSize.min,children:[action('Apply now',()=>job.applyUrl.isNotEmpty?openLink(c,job.applyUrl):go(c,ApplyPage(job:job))),OutlinedButton.icon(onPressed:()=>remind(c),icon:const Icon(Icons.alarm_add),label:Text(store.reminders.containsKey(job.url)?'Change reminder':'Remind me later')),TextButton(onPressed:(){store.applied[job.url]='Applied';store.update();ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Added to application tracker')));},child:const Text('I have applied • Track application'))]))),
+    bottomNavigationBar:SafeArea(child:Padding(padding:const EdgeInsets.fromLTRB(20,8,20,12),child:Column(mainAxisSize:MainAxisSize.min,children:[ElevatedButton.icon(style:ElevatedButton.styleFrom(backgroundColor:primaryColor,foregroundColor:Colors.black,minimumSize:const Size(double.infinity,54),shape:RoundedRectangleBorder(borderRadius:BorderRadius.circular(24))),onPressed:applicationLinks.isEmpty?null:()=>applicationLinks.length==1?openLink(c,applicationLinks.first):showModalBottomSheet<void>(context:c,builder:(sheet)=>SafeArea(child:ListView(shrinkWrap:true,children:[const ListTile(title:Text('Choose an official application portal')),for(final link in applicationLinks)ListTile(leading:Icon(job.sector=='Government'?Icons.account_balance:Icons.business_center),title:Text(Uri.parse(link).host),subtitle:Text(Uri.parse(link).path),onTap:(){Navigator.pop(sheet);openLink(c,link);})]))),icon:Icon(job.sector=='Government'?Icons.account_balance_outlined:Icons.business_center_outlined),label:Text(busy&&applicationLinks.isEmpty?'Finding application link…':applicationLinks.isEmpty?'Direct apply unavailable':'Apply now • official portal')),OutlinedButton.icon(onPressed:()=>remind(c),icon:const Icon(Icons.alarm_add),label:Text(store.reminders.containsKey(job.url)?'Change reminder':'Remind me later')),TextButton(onPressed:(){store.applied[job.url]='Applied';store.update();ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Added to application tracker')));},child:const Text('I have applied • Track application'))]))),
   ));
 }
 class JobListPage extends StatefulWidget {final bool savedOnly;final String initialQuery,initialSector;const JobListPage({Key? key,this.savedOnly=false,this.initialQuery='',this.initialSector='All' }):super(key:key);@override State<JobListPage> createState()=>_JobListPageState();}
@@ -252,7 +267,7 @@ class _ProfilePageState extends State<ProfilePage>{final fields=['Full name','Em
 @override void dispose(){for(final c in controllers.values)c.dispose();super.dispose();}
 @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('My profile')),body:ListView(padding:const EdgeInsets.all(20),children:[const CircleAvatar(radius:40,backgroundColor:primaryColor,child:Icon(Icons.person,size:40,color:Colors.black)),const SizedBox(height:16),const Text('Your details stay on this device.',textAlign:TextAlign.center),const SizedBox(height:16),for(final k in fields)Padding(padding:const EdgeInsets.only(bottom:12),child:TextField(controller:controllers[k],keyboardType:k=='Phone'?TextInputType.phone:k=='Email'?TextInputType.emailAddress:TextInputType.text,decoration:InputDecoration(labelText:k,border:OutlineInputBorder(borderRadius:BorderRadius.circular(20))))),action('Edit all preferences',()=>go(c,const CareerSetup(editing:true))),const SizedBox(height:12),action('Save profile',(){store.profile={...store.profile,for(final k in fields)k:controllers[k]!.text.trim()};store.update();ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Profile saved')));})]));}
 class ApplicationsPage extends StatelessWidget{const ApplicationsPage({Key? key}):super(key:key);@override Widget build(BuildContext c)=>AnimatedBuilder(animation:store,builder:(c,_)=>Scaffold(appBar:AppBar(title:const Text('Applications')),body:ListView(padding:const EdgeInsets.all(20),children:[if(store.applied.isEmpty)const Text('Open a job and mark it as applied to track it.'),for(final j in store.jobs.where((j)=>store.applied.containsKey(j.url)))section(j.title,Column(children:[DropdownButton<String>(value:store.applied[j.url],isExpanded:true,items:['Applied','Exam scheduled','Interview','Selected','Rejected'].map((x)=>DropdownMenuItem(value:x,child:Text(x))).toList(),onChanged:(x){store.applied[j.url]=x!;store.update();}),TextButton(onPressed:()=>openLink(c,j.url),child:const Text('Open notice')),TextButton(onPressed:(){store.applied.remove(j.url);store.update();},child:const Text('Remove tracking'))]))])));}
-class ResumePage extends StatelessWidget{const ResumePage({Key? key}):super(key:key);@override Widget build(BuildContext c)=>AnimatedBuilder(animation:store,builder:(c,_)=>Scaffold(appBar:AppBar(title:const Text('Resumes & documents')),body:ListView(padding:const EdgeInsets.all(20),children:[section('Resume builder',Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(store.profile['Full name']?.toString().isNotEmpty==true?store.profile['Full name']:'Complete your profile to generate a resume.'),const SizedBox(height:10),action('Edit resume details',()=>go(c,const CareerSetup(editing:true))),const SizedBox(height:10),action('Check ATS readiness',()=>go(c,const AtsPage())),const SizedBox(height:10),action('Export resume PDF',()async{if((store.profile['Full name']??'').toString().trim().isEmpty){go(c,const ProfilePage());return;}try{await native.invokeMethod('resume',jsonEncode(store.profile));}catch(_){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Unable to export PDF')));}})])),section('Document vault',Column(children:[for(final d in store.documents)ListTile(leading:const Icon(Icons.insert_drive_file_outlined),title:Text(d.split('|').first),onTap:()async{try{await native.invokeMethod('document',d.split('|').last);}catch(_){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Unable to open document')));}},trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:(){store.documents.remove(d);store.update();})),action('Add document',()async{try{final d=await native.invokeMethod<String>('pick');if(d!=null&&!store.documents.contains(d)){store.documents.add(d);store.update();}}catch(_){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Unable to select document')));}})]))])));}
+class ResumePage extends StatelessWidget{const ResumePage({Key? key}):super(key:key);@override Widget build(BuildContext c)=>AnimatedBuilder(animation:store,builder:(c,_)=>Scaffold(appBar:AppBar(title:const Text('Resumes & documents')),body:ListView(padding:const EdgeInsets.all(20),children:[section('Resume builder',Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[Text(store.profile['Full name']?.toString().isNotEmpty==true?store.profile['Full name']:'Complete your profile to generate a resume.'),const SizedBox(height:10),action('Edit resume details',()=>go(c,const CareerSetup(editing:true))),const SizedBox(height:10),action('Check ATS readiness',()=>go(c,const AtsPage())),const SizedBox(height:10),action('Export resume PDF',()async{if((store.profile['Full name']??'').toString().trim().isEmpty){go(c,const PortfolioPage());return;}try{await native.invokeMethod('resume',jsonEncode(profileForResume(store.profile)));}catch(_){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Unable to export PDF')));}})])),section('Document vault',Column(children:[for(final d in store.documents)ListTile(leading:const Icon(Icons.insert_drive_file_outlined),title:Text(d.split('|').first),onTap:()async{try{await native.invokeMethod('document',d.split('|').last);}catch(_){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Unable to open document')));}},trailing:IconButton(icon:const Icon(Icons.delete_outline),onPressed:(){store.documents.remove(d);store.update();})),action('Add document',()async{try{final d=await native.invokeMethod<String>('pick');if(d!=null&&!store.documents.contains(d)){store.documents.add(d);store.update();}}catch(_){ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Unable to select document')));}})]))])));}
 class AlertPage extends StatefulWidget {
   const AlertPage({Key? key}):super(key:key);
   @override State<AlertPage> createState()=>_AlertPageState();
@@ -294,34 +309,3 @@ class PrepPage extends StatelessWidget{const PrepPage({Key? key}):super(key:key)
 class QuizPage extends StatefulWidget{const QuizPage({Key? key}):super(key:key);@override State<QuizPage> createState()=>_QuizPageState();}
 class _QuizPageState extends State<QuizPage>{int i=0,score=0;int? selected;final q=[['25% of 240 is?','40','60','80','100','1','240 × 0.25 = 60'],['Which part of a computer executes instructions?','RAM','CPU','SSD','Monitor','1','The CPU executes instructions.'],['Find the next number: 2, 4, 8, 16','18','24','32','36','2','Each term is doubled.'],['What is 3/4 as a percentage?','25%','50%','75%','80%','2','3 ÷ 4 × 100 = 75%.'],['Which is volatile memory?','ROM','SSD','RAM','DVD','2','RAM loses contents when power is removed.']];
 @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Aptitude practice')),body:Padding(padding:const EdgeInsets.all(20),child:i==q.length?Column(children:[Text('Score: $score / ${q.length}',style:const TextStyle(fontSize:30,fontWeight:FontWeight.bold)),action('Try again',()=>setState((){i=0;score=0;selected=null;}))]):ListView(children:[LinearProgressIndicator(value:i/q.length,color:primaryColor),const SizedBox(height:24),Text(q[i][0],style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),for(var n=0;n<4;n++)RadioListTile<int>(value:n,groupValue:selected,title:Text(q[i][n+1]),onChanged:selected==null?(v)=>setState((){selected=v;if(v==int.parse(q[i][5]))score++;}):null),if(selected!=null)...[Text(q[i][6]),const SizedBox(height:12),action('Next',()=>setState((){i++;selected=null;}))]])));}
-
-class ApplyPage extends StatefulWidget {
-  final Vacancy job;
-  const ApplyPage({Key? key,required this.job}):super(key:key);
-  @override State<ApplyPage> createState()=>_ApplyPageState();
-}
-class _ApplyPageState extends State<ApplyPage> {
-  List<MapEntry<String,String>> links=[];
-  bool busy=true;
-  @override void initState(){super.initState();fetch();}
-  Future<void> fetch() async {
-    final found=<String,String>{};
-    try {
-      final body=await getText(widget.job.url);
-      final a=RegExp(r"""<a\b[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""",caseSensitive:false,dotAll:true);
-      for(final m in a.allMatches(body)){
-        final label=clean(m.group(2)??'');
-        if(!RegExp(r'apply online|apply here|application form|official website|official notification|official notice|download notification',caseSensitive:false).hasMatch(label))continue;
-        final u=Uri.parse(widget.job.url).resolve(m.group(1)!.replaceAll('&amp;','&'));
-        if(u.scheme!='https'||u.host==Uri.parse(widget.job.url).host||u.host.contains('freejobalert')||u.host.contains('indgovtjobs'))continue;
-        found[u.toString()]=label;
-      }
-    }catch(_){}
-    if(mounted)setState((){links=found.entries.map((e)=>MapEntry(e.value,e.key)).take(15).toList();busy=false;});
-  }
-  @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:const Text('Apply for a job')),body:ListView(padding:const EdgeInsets.all(20),children:[
-    section(widget.job.title,Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Review the recruitment notice and confirm eligibility on the official website before submitting any personal details or payment.'),const SizedBox(height:12),action('Open complete source notice',()=>openLink(c,widget.job.url))])),
-    section('Application and notification links',Column(children:[if(busy)const CircularProgressIndicator(color:byjusColor),if(!busy&&links.isEmpty)const Text('No direct link could be extracted. The source notice includes the application instructions.'),for(final link in links)ListTile(title:Text(link.key),subtitle:Text(Uri.parse(link.value).host),trailing:const Icon(Icons.open_in_new),onTap:()=>openLink(c,link.value))])),
-    action('Mark as applied',(){store.applied[widget.job.url]='Applied';store.update();ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Added to application tracker')));})
-  ]));
-}

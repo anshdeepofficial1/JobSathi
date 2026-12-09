@@ -39,6 +39,10 @@ class MainActivity: FlutterActivity() {
                     "themeGet" -> result.success(prefs.getString("appearance","system"))
                     "themeSet" -> { prefs.edit().putString("appearance",call.arguments as String).apply(); result.success(null) }
                     "save" -> { prefs.edit().putString("state",call.arguments as String).apply(); result.success(null) }
+                    "sharePortfolio" -> {
+                        val share=Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,call.arguments as String)
+                        startActivity(Intent.createChooser(share,"Share Olive portfolio"));result.success(null)
+                    }
                     "open" -> { startActivity(Intent(Intent.ACTION_VIEW,Uri.parse(call.arguments as String))); result.success(null) }
                     "notificationsAllowed" -> result.success(notificationsAllowed(this))
                     "requestNotifications" -> requestNotifications(result)
@@ -134,7 +138,7 @@ class MainActivity: FlutterActivity() {
         val text=when {
             mime=="application/pdf"||lower.endsWith(".pdf")->{
                 PDFBoxResourceLoader.init(applicationContext)
-                PDDocument.load(bytes).use{doc->val stripper=PDFTextStripper();stripper.endPage=minOf(doc.numberOfPages,30);stripper.getText(doc)}
+                PDDocument.load(bytes).use{doc->val stripper=PDFTextStripper();stripper.sortByPosition=true;stripper.endPage=minOf(doc.numberOfPages,30);stripper.getText(doc)}
             }
             lower.endsWith(".docx")||mime.contains("wordprocessingml")->{
                 var result=""
