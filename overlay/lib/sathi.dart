@@ -71,6 +71,8 @@ List<Vacancy> parseFeed(String name,String raw) {
 class SathiStore extends ChangeNotifier {
   Map<String,dynamic> profile={};
   List<Vacancy> jobs=[];
+  /// Real listings from the latest successful fetch, excluding retained cache entries.
+  List<Vacancy> latestFetchedJobs=[];
   Set<String> saved={};
   Map<String,String> applied={};
   List<String> alerts=[];
@@ -99,6 +101,7 @@ class SathiStore extends ChangeNotifier {
   Future<void> refresh() async {
     if(loading)return;
     loading=true;error='';notifyListeners();
+    try{
     final previous=jobs.map((j)=>j.url).toSet();
     final fetched=await Future.wait<List<Vacancy>>([
       ...sources.entries.map((e) async {try{return await feed(e.key,e.value);}catch(_){return <Vacancy>[];}}),
@@ -106,6 +109,7 @@ class SathiStore extends ChangeNotifier {
     ]);
     final fresh=<String,Vacancy>{};
     for(final list in fetched){for(final j in list){fresh[j.url]=j;}}
+    latestFetchedJobs=fresh.values.where((j)=>j.isJob).toList(growable:false);
     if(fresh.isEmpty){error='Sources unavailable. Check your internet and refresh.';}
     else {
       final added=fresh.values.where((j)=>!previous.contains(j.url)&&matches(j)).toList();
@@ -113,14 +117,14 @@ class SathiStore extends ChangeNotifier {
       jobs=fresh.values.toList();
       if(!jobs.any((j)=>j.sector=='Private'))error='Private sources currently unavailable or have no matching India openings.';
       else if(!jobs.any((j)=>j.sector=='Government'))error='Government sources currently unavailable.';
-      if(previous.isNotEmpty&&added.isNotEmpty){
+      if(profile['Setup complete']==true&&previous.isNotEmpty&&added.isNotEmpty){
         alerts.insert(0,'${added.length} new vacancies • ${DateTime.now().toLocal().toString().substring(0,16)}');
         if(notifications) await native.invokeMethod('notify','${added.length} new vacancies available').catchError((_)=>null);
       }
       if(alerts.length>50)alerts=alerts.take(50).toList();
       await persist();
     }
-    loading=false;notifyListeners();
+    }catch(_){error='Could not refresh job sources. Please try again.';}finally{loading=false;notifyListeners();}
   }
   void update(){notifyListeners();persist().catchError((_){});}
   bool matches(Vacancy j)=>j.isJob&&matchesPreferences(profile,sector:j.sector,title:j.title,category:j.type,location:j.location,salary:j.salary.isNotEmpty?j.salary:(extractRequirements(j.summary)['Salary']??''),employment:j.employment,workplace:j.workplace,summary:j.summary,ageRequirement:extractRequirements(j.summary)['Age requirement']??'',experienceRequirement:extractRequirements(j.summary)['Experience']??'');

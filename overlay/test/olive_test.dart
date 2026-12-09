@@ -8,6 +8,8 @@ import 'package:job_finder_app/job_data.dart';
 import 'package:job_finder_app/career_profile.dart';
 import 'package:job_finder_app/notice_parser.dart';
 import 'package:job_finder_app/portfolio.dart';
+import 'package:job_finder_app/onboardingScreen/onboarding_screen.dart';
+import 'package:job_finder_app/onboardingScreen/widgets/display_pictures.dart';
 void main() {
  test('resume extraction does not invent unavailable details',(){
    final p=extractResume('Ansh Singh\nansh@example.com\nEducation\nBCA Data Science\nSkills: Python, SQL\nProjects\nPortfolio');
@@ -101,6 +103,38 @@ RELEVANT CERTIFICATION & INTERESTS
    final projects=resumeProjectEntries(p['Projects']!);
    expect(projects.length,3);
    expect(projects.first['title'],'Music Video');expect(projects.first['description'],contains('synchronizing lyrics and timing'));
+ });
+ test('welcome employers come only from the retrieved listings, not mock vacancy counts',(){
+   final a=Vacancy('SSC Assistant','https://example.org/a','Fixture','','',employer:'SSC');
+   final b=Vacancy('SSC Officer','https://example.org/b','Fixture','','',employer:'SSC');
+   final c=Vacancy('Engineer','https://example.org/c','Fixture','','',sector:'Private',employer:'Example Company');
+   final d=Vacancy('SSC Admit Card','https://example.org/d','Fixture','','',employer:'SSC');
+   final entries=welcomeEmployers([a,b,c,d]);
+   expect(entries.length,2);expect(entries.first.name,'SSC');expect(entries.first.count,2);expect(entries.last.name,'Example Company');expect(entries.last.count,1);
+   expect(welcomeEmployers([]),isEmpty);expect(welcomeSources().every((e)=>e.count==null&&Uri.parse(e.url).scheme=='https'),true);
+ });
+ testWidgets('welcome screen fits a compact device in both themes and starts setup', (tester) async {
+   tester.view.physicalSize=const Size(320,640);tester.view.devicePixelRatio=1;
+   addTearDown(tester.view.resetPhysicalSize);addTearDown(tester.view.resetDevicePixelRatio);
+   store.latestFetchedJobs=[];store.loading=false;store.profile={};
+   for(final brightness in [Brightness.light,Brightness.dark]){
+     await tester.pumpWidget(MaterialApp(key:ValueKey(brightness),theme:oliveTheme(brightness,useGoogleFonts:false),home:const OnboardingScreen(fetchOnStart:false)));
+     await tester.pumpAndSettle();
+     expect(find.text('SOURCE DIRECTORY'),findsOneWidget);
+     expect(find.text('No live listings loaded yet. Browse official sources instead.'),findsOneWidget);
+     expect(tester.takeException(),isNull);
+     await tester.ensureVisible(find.text('Get started'));await tester.tap(find.text('Get started'));await tester.pumpAndSettle();
+     expect(find.text('Already have a resume?'),findsOneWidget);
+   }
+ });
+ testWidgets('welcome source tile opens the real recruitment portal', (tester) async {
+   const channel=MethodChannel('jobsathi/native');String opened='';
+   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel,(call)async{if(call.method=='open')opened=call.arguments as String;return null;});
+   await tester.pumpWidget(MaterialApp(theme:oliveTheme(Brightness.light,useGoogleFonts:false),home:Scaffold(body:SingleChildScrollView(child:DisplayPictures(size:const Size(400,800),dpAnimation:const AlwaysStoppedAnimation(1.0))))));
+   await tester.pumpAndSettle();
+   await tester.tap(find.text('SSC'));await tester.pumpAndSettle();
+   expect(opened,portals['SSC']);
+   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel,null);
  });
  test('preferences reject unrelated sector and role and explicit low salary',(){
    final p={'Career sector':'Private','Preferred roles':'Office / IT','Minimum salary':'20000'};
