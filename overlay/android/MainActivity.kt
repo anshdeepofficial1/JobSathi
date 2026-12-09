@@ -23,6 +23,8 @@ import java.util.zip.ZipInputStream
 import com.tom_roush.pdfbox.android.PDFBoxResourceLoader
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationLink
+import com.tom_roush.pdfbox.pdmodel.interactive.action.PDActionURI
 
 class MainActivity: FlutterActivity() {
     private var pending: MethodChannel.Result? = null
@@ -138,7 +140,23 @@ class MainActivity: FlutterActivity() {
         val text=when {
             mime=="application/pdf"||lower.endsWith(".pdf")->{
                 PDFBoxResourceLoader.init(applicationContext)
-                PDDocument.load(bytes).use{doc->val stripper=PDFTextStripper();stripper.sortByPosition=true;stripper.endPage=minOf(doc.numberOfPages,30);stripper.getText(doc)}
+                PDDocument.load(bytes).use{doc->
+                    val stripper=PDFTextStripper()
+                    stripper.sortByPosition=true
+                    stripper.endPage=minOf(doc.numberOfPages,30)
+                    val body=stripper.getText(doc)
+                    val links=linkedSetOf<String>()
+                    for(index in 0 until stripper.endPage){
+                        // Link labels can be a name, social icon or word rather than a visible URL.
+                        for(annotation in doc.getPage(index).annotations){
+                            val action=(annotation as? PDAnnotationLink)?.action as? PDActionURI
+                            val url=action?.uri ?: continue
+                            val parsed=Uri.parse(url)
+                            if(parsed.scheme in listOf("http","https") && !parsed.host.isNullOrBlank())links.add(url)
+                        }
+                    }
+                    if(links.isEmpty() || body.isBlank())body else body+"\nProfessional links\n"+links.joinToString("\n")
+                }
             }
             lower.endsWith(".docx")||mime.contains("wordprocessingml")->{
                 var result=""
@@ -192,7 +210,7 @@ class MainActivity: FlutterActivity() {
         line(profile.optString("Full name"),27f,true)
         line(listOf("Email","Phone","State").map{profile.optString(it)}.filter{it.isNotBlank()}.joinToString("  |  "),12f)
         y+=18
-        for(key in listOf("Summary","Qualification","University / School","Graduation year","Skills","Experience","Projects","Certifications","Languages","Achievements","Professional links")){
+        for(key in listOf("Professional title","Summary","Qualification","University / School","Graduation year","Skills","Experience","Projects","Certifications","Languages","Achievements","Interests","Professional links")){
             val v=profile.optString(key);if(v.isNotBlank()){line(key,15f,true);line(v,12f);y+=12}
         }
         pdf.finishPage(page)

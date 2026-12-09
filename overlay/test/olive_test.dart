@@ -13,6 +13,95 @@ void main() {
    final p=extractResume('Ansh Singh\nansh@example.com\nEducation\nBCA Data Science\nSkills: Python, SQL\nProjects\nPortfolio');
    expect(p['Full name'],'Ansh Singh');expect(p['Email'],'ansh@example.com');expect(p['Qualification'],'BCA Data Science');expect(p['Skills'],'Python, SQL');expect(p.containsKey('Date of birth'),false);
  });
+ test('developer resume layout keeps section labels, grades, project dates and link annotations',(){
+   final p=extractResume('''EXAMPLE PERSON
+Developer
+Example City, Punjab (123456) | +91-9000000000 | person@example.com | Social label
+CAREER OBJECTIVE
+Seeking a web developer role.
+KEY COMPETENCIES
+•
+Technical Skills: HTML, CSS, JavaScript
+•
+Interpersonal Skills: Problem-Solving
+EDUCATION
+Bachelor of Computer Applications
+Example University, Example City, Punjab | 2028 CGPA: 8.0
+Senior Secondary | 2024 Percentage: 80%
+Secondary | 2022 Percentage: 90%
+PROJECTS
+•
+Example Clipboard: File Sharing Platform
+2026
+Role: Developed a sharing tool.
+Achievement: Added retrieval and storage.
+•
+Example Dashboard: Analytics
+2026
+Role: Developed a dashboard.
+Achievement: Added metrics.
+•
+Example Website (SQL)
+2025
+Role: Built a website.
+CERTIFICATIONS
+•
+Example Course
+2025
+•
+Another Course
+2025
+INTERESTS & HOBBIES
+•
+Web Development''',embeddedLinks:['https://github.com/example-user','https://example.org/profile','mailto:person@example.com']);
+   expect(p['Full name'],'EXAMPLE PERSON');
+   expect(p['Professional title'],'Developer');
+   expect(p['District'],'Example City');expect(p['State'],'Punjab');expect(p['Phone'],'+91-9000000000');
+   expect(p['Qualification'],contains('CGPA: 8.0'));expect(p['Qualification'],contains('Percentage: 90%'));
+   expect(p['University / School'],'Example University, Example City, Punjab');expect(p['Graduation year'],'2028');
+   expect(p['Skills'],contains('Technical Skills: HTML'));expect(p['Skills'],contains('Interpersonal Skills'));
+   expect(p['Summary'],'Seeking a web developer role.');
+   expect(p['Certifications']!.split('\n').where((v)=>v=='2025').length,2);
+   expect(p['Interests'],contains('Web Development'));expect(p['Professional links'],contains('https://github.com/example-user'));expect(p['Professional links'],isNot(contains('mailto:')));
+   final projects=resumeProjectEntries(p['Projects']!);
+   expect(projects.length,3);expect(projects.map((x)=>x['date']).toList(),['2026','2026','2025']);expect(projects.first['title'],'Example Clipboard');expect(projects.first['description'],contains('Achievement: Added retrieval'));
+   expect(p.containsKey('Category'),false);
+ });
+ test('creative resume layout recognizes work samples, mixed certifications and interests',(){
+   final p=extractResume('''EXAMPLE PERSON
+Video Editor & Graphic Designer
+Example City, Punjab (123456) | person@example.com
+CAREER OBJECTIVE
+Creative editor with hands-on practice.
+KEY COMPETENCIES
+• Video Editing: Reels, Audio Sync,
+Basic Color Correction
+• Software: Editing Suite (Intermediate)
+EDUCATION
+Bachelor Degree
+Example University | 2028
+CREATIVE EXPERIENCE
+Independent Creative Practice 2019 - Present
+• Personal and freelance work.
+SELECTED CREATIVE WORK
+• Music Video: Edited a song,
+synchronizing lyrics and timing.
+• Social Creatives: Designed posters.
+• Short-Form Reels: Created videos.
+RELEVANT CERTIFICATION & INTERESTS
+• Example Creative Course - 2024
+• Video Editing, Graphic Design, Visual Storytelling''',embeddedLinks:['https://example.com/editor']);
+   expect(p['Professional title'],'Video Editor & Graphic Designer');
+   expect(p['Skills'],contains('Basic Color Correction'));
+   expect(p['Experience'],contains('2019 - Present'));
+   expect(p['Experience'],isNot(contains('Music Video')));
+   expect(p['Certifications'],contains('Example Creative Course - 2024'));
+   expect(p['Interests'],contains('Visual Storytelling'));
+   expect(p['Professional links'],contains('https://example.com/editor'));
+   final projects=resumeProjectEntries(p['Projects']!);
+   expect(projects.length,3);
+   expect(projects.first['title'],'Music Video');expect(projects.first['description'],contains('synchronizing lyrics and timing'));
+ });
  test('preferences reject unrelated sector and role and explicit low salary',(){
    final p={'Career sector':'Private','Preferred roles':'Office / IT','Minimum salary':'20000'};
    bool match(String sector,String title,String salary)=>matchesPreferences(p,sector:sector,title:title,category:'Private jobs',location:'India',salary:salary,employment:'Full time',workplace:'');

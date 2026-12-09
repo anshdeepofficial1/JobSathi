@@ -4,6 +4,7 @@ import 'constants.dart';
 import 'brand.dart';
 import 'sathi.dart';
 import 'setup.dart';
+import 'career_profile.dart';
 
 class PortfolioItem {
   final String id,kind,title,description,link,tags,date;
@@ -40,8 +41,8 @@ class PortfolioPage extends StatefulWidget {
 class _PortfolioPageState extends State<PortfolioPage>{
   String selected='All';
   String value(String k)=>(store.profile[k]??'').toString();
-  Future<void> editItem({PortfolioItem? item,String kind='Project',String initialDescription=''}) async{
-    final next=await Navigator.push<PortfolioItem>(context,MaterialPageRoute(builder:(_)=>PortfolioEditor(item:item,kind:item?.kind??kind,initialDescription:initialDescription)));
+  Future<void> editItem({PortfolioItem? item,String kind='Project',String initialDescription='',String initialTitle='',String initialDate=''}) async{
+    final next=await Navigator.push<PortfolioItem>(context,MaterialPageRoute(builder:(_)=>PortfolioEditor(item:item,kind:item?.kind??kind,initialDescription:initialDescription,initialTitle:initialTitle,initialDate:initialDate)));
     if(next==null||!mounted)return;
     final all=portfolioItems(store.profile);
     final i=all.indexWhere((v)=>v.id==next.id);
@@ -69,7 +70,7 @@ class _PortfolioPageState extends State<PortfolioPage>{
     return Scaffold(appBar:AppBar(title:const Text('My portfolio'),actions:[IconButton(tooltip:'Share career portfolio',icon:const Icon(Icons.share_outlined),onPressed:()async{try{await native.invokeMethod('sharePortfolio',portfolioShareText(store.profile));}catch(_){await Clipboard.setData(ClipboardData(text:portfolioShareText(store.profile)));if(c.mounted)ScaffoldMessenger.of(c).showSnackBar(const SnackBar(content:Text('Portfolio copied')));}})]),
       body:ListView(padding:const EdgeInsets.fromLTRB(20,8,20,24),children:[
         Container(padding:const EdgeInsets.all(22),decoration:BoxDecoration(color:primaryColor,borderRadius:BorderRadius.circular(30)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
-          Row(children:[CircleAvatar(radius:32,backgroundColor:Colors.black,foregroundColor:primaryColor,child:Text(initials,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:22))),const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name.isEmpty?'Your career portfolio':name,style:const TextStyle(color:Colors.black,fontWeight:FontWeight.w800,fontSize:24)),Text([value('Career stage'),value('State')].where((t)=>t.isNotEmpty).join(' • '),style:const TextStyle(color:Colors.black87))]))]),
+          Row(children:[CircleAvatar(radius:32,backgroundColor:Colors.black,foregroundColor:primaryColor,child:Text(initials,style:const TextStyle(fontWeight:FontWeight.w700,fontSize:22))),const SizedBox(width:14),Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text(name.isEmpty?'Your career portfolio':name,style:const TextStyle(color:Colors.black,fontWeight:FontWeight.w800,fontSize:24)),Text([value('Professional title'),value('Career stage'),value('State')].where((t)=>t.isNotEmpty).join(' • '),style:const TextStyle(color:Colors.black87))]))]),
           const SizedBox(height:16),Text(value('Summary').isEmpty?'Show your work, skills and achievements — in one place.':value('Summary'),style:const TextStyle(color:Colors.black,height:1.45)),
           const SizedBox(height:18),Row(children:[Expanded(child:Text('${all.where((i)=>i.kind=='Project').length} projects',style:const TextStyle(color:Colors.black,fontWeight:FontWeight.bold))),Expanded(child:Text('${all.where((i)=>i.kind=='Achievement').length} achievements',style:const TextStyle(color:Colors.black,fontWeight:FontWeight.bold)))]),
           const SizedBox(height:12),OutlinedButton.icon(style:OutlinedButton.styleFrom(foregroundColor:Colors.black,side:const BorderSide(color:Colors.black)),onPressed:()=>go(c,const CareerSetup(editing:true)),icon:const Icon(Icons.edit_outlined),label:const Text('Edit career profile')),
@@ -82,23 +83,28 @@ class _PortfolioPageState extends State<PortfolioPage>{
         if(visible.isEmpty)const Padding(padding:EdgeInsets.symmetric(vertical:12),child:Text('Nothing to show here yet. Add your own work or turn imported resume details into portfolio items.')),
         ...visible.map(tile),
         if(value('Projects').trim().isNotEmpty||value('Achievements').trim().isNotEmpty)section('From your resume',Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
-          if(value('Projects').trim().isNotEmpty)...[Text(value('Projects')),TextButton.icon(onPressed:()=>editItem(kind:'Project',initialDescription:value('Projects')),icon:const Icon(Icons.add),label:const Text('Create project from resume'))],
+          if(value('Projects').trim().isNotEmpty)...[
+            if(resumeProjectEntries(value('Projects')).isEmpty)...[Text(value('Projects')),TextButton.icon(onPressed:()=>editItem(kind:'Project',initialDescription:value('Projects')),icon:const Icon(Icons.add),label:const Text('Create project from resume'))]
+            else for(final item in resumeProjectEntries(value('Projects')))ListTile(
+              contentPadding:EdgeInsets.zero,title:Text(item['title']!),subtitle:Text([item['date']!,item['description']!].where((s)=>s.isNotEmpty).join('\n')),
+              trailing:IconButton(tooltip:'Add project to portfolio',icon:const Icon(Icons.add_circle_outline),onPressed:()=>editItem(kind:'Project',initialTitle:item['title']!,initialDescription:item['description']!,initialDate:item['date']!))),
+          ],
           if(value('Achievements').trim().isNotEmpty)...[Text(value('Achievements')),TextButton.icon(onPressed:()=>editItem(kind:'Achievement',initialDescription:value('Achievements')),icon:const Icon(Icons.add),label:const Text('Create achievement from resume'))],
         ])),
-        for(final e in {'Qualification':'Education','Experience':'Experience','Skills':'Skills','Certifications':'Certifications','Languages':'Languages','Professional links':'Professional links'}.entries)if(value(e.key).trim().isNotEmpty)section(e.value,Text(value(e.key))), 
+        for(final e in {'Qualification':'Education','Experience':'Experience','Skills':'Skills','Certifications':'Certifications','Languages':'Languages','Interests':'Interests','Professional links':'Professional links'}.entries)if(value(e.key).trim().isNotEmpty)section(e.value,Text(value(e.key))), 
         section('Private details',Column(crossAxisAlignment:CrossAxisAlignment.start,children:[const Text('Only stored on this device. Contact details and eligibility information are not included when sharing the career portfolio.'),const SizedBox(height:12),for(final k in ['Email','Phone','Date of birth','Category','District','Domicile state'])if(value(k).isNotEmpty)Padding(padding:const EdgeInsets.only(bottom:8),child:Text('$k: ${value(k)}')),TextButton(onPressed:()=>go(c,const CareerSetup(editing:true)),child:const Text('Edit profile & preferences'))])),
       ]));
   });
 }
 class PortfolioEditor extends StatefulWidget{
-  final PortfolioItem? item;final String kind,initialDescription;
-  const PortfolioEditor({super.key,this.item,required this.kind,this.initialDescription=''});
+  final PortfolioItem? item;final String kind,initialDescription,initialTitle,initialDate;
+  const PortfolioEditor({super.key,this.item,required this.kind,this.initialDescription='',this.initialTitle='',this.initialDate=''});
   @override State<PortfolioEditor> createState()=>_PortfolioEditorState();
 }
 class _PortfolioEditorState extends State<PortfolioEditor>{
   final form=GlobalKey<FormState>();
   late final TextEditingController title,description,link,tags,date;
-  @override void initState(){super.initState();title=TextEditingController(text:widget.item?.title??'');description=TextEditingController(text:widget.item?.description??widget.initialDescription);link=TextEditingController(text:widget.item?.link??'');tags=TextEditingController(text:widget.item?.tags??'');date=TextEditingController(text:widget.item?.date??'');}
+  @override void initState(){super.initState();title=TextEditingController(text:widget.item?.title??widget.initialTitle);description=TextEditingController(text:widget.item?.description??widget.initialDescription);link=TextEditingController(text:widget.item?.link??'');tags=TextEditingController(text:widget.item?.tags??'');date=TextEditingController(text:widget.item?.date??widget.initialDate);}
   @override void dispose(){for(final c in [title,description,link,tags,date])c.dispose();super.dispose();}
   Widget field(TextEditingController c,String label,{int lines=1,String? Function(String?)? validator,TextInputType? keyboard})=>Padding(padding:const EdgeInsets.only(bottom:15),child:TextFormField(controller:c,maxLines:lines,validator:validator,keyboardType:keyboard,decoration:InputDecoration(labelText:label,border:OutlineInputBorder(borderRadius:BorderRadius.circular(18)))));
   @override Widget build(BuildContext c)=>Scaffold(appBar:AppBar(title:Text(widget.item==null?'Add ${widget.kind.toLowerCase()}':'Edit ${widget.kind.toLowerCase()}')),body:Form(key:form,child:ListView(padding:const EdgeInsets.all(20),children:[
