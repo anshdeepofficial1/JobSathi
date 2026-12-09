@@ -126,7 +126,7 @@ NoticeLinks extractNoticeLinks(String raw,String sourceUrl,{required bool govern
     final label=tidy(anchor.text);
     Element? row=anchor.parent;
     while(row!=null&&row.localName!='tr'&&row!=root){row=row.parent;}
-    final context=row?.localName=='tr'?(row?.text??''):((anchor.parent?.localName=='li'||anchor.parent?.localName=='p')?anchor.parent!.text:label);
+    final context=row?.localName=='tr'?(row!.children.map((cell)=>cell.text).join(' ')):((anchor.parent?.localName=='li'||anchor.parent?.localName=='p')?anchor.parent!.text:label);
     final combined='$label $context';
     final apply=RegExp(r'\b(?:apply(?: online| now| here)?|online application|application (?:form|link|portal)|registration(?: link)?|submit application)\b',caseSensitive:false).hasMatch(combined);
     if(apply&&isDirectApplication(uri.toString(),government:government,employerDomain:employerDomain,explicit:true)){direct.add(uri.toString());continue;}
