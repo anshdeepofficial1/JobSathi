@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
+
+import 'app_shell.dart';
 import 'app_theme.dart';
 import 'brand.dart';
+import 'onboardingScreen/onboarding_screen.dart';
 import 'sathi.dart';
-import './onboardingScreen/onboarding_screen.dart';
 
 ThemeData oliveTheme(Brightness brightness, {bool useGoogleFonts = true}) =>
     buildOliveTheme(brightness, useGoogleFonts: useGoogleFonts);
 
 class MyApp extends StatelessWidget {
-  const MyApp({Key? key}) : super(key: key);
+  const MyApp({super.key});
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<ThemeMode>(
         valueListenable: appearance,
@@ -19,7 +22,7 @@ class MyApp extends StatelessWidget {
           darkTheme: oliveTheme(Brightness.dark),
           themeMode: mode,
           home: store.profile['Setup complete'] == true
-              ? const SathiHome()
+              ? const OliveAppShell()
               : const OnboardingScreen(),
         ),
       );
