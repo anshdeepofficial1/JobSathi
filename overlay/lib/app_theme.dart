@@ -27,9 +27,9 @@ ThemeData buildOliveTheme(Brightness brightness, {bool useGoogleFonts = true}) {
       displayMedium: type.displayMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -1.8, height: 1),
       headlineLarge: type.headlineLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -.9),
       headlineMedium: type.headlineMedium?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -.6),
-      titleLarge: type.titleLarge?.copyWith(fontWeight: FontWeight.w750, letterSpacing: -.25),
+      titleLarge: type.titleLarge?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -.25),
       titleMedium: type.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      labelLarge: type.labelLarge?.copyWith(fontWeight: FontWeight.w750),
+      labelLarge: type.labelLarge?.copyWith(fontWeight: FontWeight.w700),
       bodyLarge: type.bodyLarge?.copyWith(height: 1.45),
       bodyMedium: type.bodyMedium?.copyWith(height: 1.42),
     ),
@@ -48,7 +48,7 @@ ThemeData buildOliveTheme(Brightness brightness, {bool useGoogleFonts = true}) {
       indicatorColor: scheme.primaryContainer,
       labelTextStyle: WidgetStateProperty.resolveWith((states) => type.labelMedium?.copyWith(
         color: states.contains(WidgetState.selected) ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w650,
+        fontWeight: states.contains(WidgetState.selected) ? FontWeight.w800 : FontWeight.w600,
       )),
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
         color: states.contains(WidgetState.selected) ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
@@ -94,12 +94,12 @@ ThemeData buildOliveTheme(Brightness brightness, {bool useGoogleFonts = true}) {
       foregroundColor: scheme.onSurface,
       side: BorderSide(color: scheme.outlineVariant),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      textStyle: type.labelLarge?.copyWith(fontWeight: FontWeight.w750),
+      textStyle: type.labelLarge?.copyWith(fontWeight: FontWeight.w700),
     )),
     textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(
       minimumSize: const Size(48, 48),
       foregroundColor: scheme.primary,
-      textStyle: type.labelLarge?.copyWith(fontWeight: FontWeight.w750),
+      textStyle: type.labelLarge?.copyWith(fontWeight: FontWeight.w700),
     )),
     iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(
       minimumSize: const Size(48, 48),
