@@ -9,6 +9,7 @@ import 'constants.dart';
 import 'brand.dart';
 import 'job_data.dart';
 import 'notice_parser.dart';
+import 'olive_match.dart';
 import 'portfolio.dart';
 import 'career_profile.dart';
 import 'setup.dart';
@@ -53,13 +54,15 @@ Future<String> getText(String url) async {
     request.headers.set('User-Agent','Olive/1.0 RSS Reader');
     final response=await request.close().timeout(const Duration(seconds:20));
     if(response.statusCode!=200) throw HttpException('HTTP ${response.statusCode}');
-    return await response.transform(utf8.decoder).join().timeout(const Duration(seconds:20));
+    if(response.contentLength>4000000)throw const FormatException('Source response too large');
+    return await (()async{final bytes=<int>[];await for(final chunk in response){if(bytes.length+chunk.length>4000000)throw const FormatException('Source response too large');bytes.addAll(chunk);}return utf8.decode(bytes);})().timeout(const Duration(seconds:20));
   } finally {client.close(force:true);}
 }
 Future<List<Vacancy>> feed(String name,String url) async => parseFeed(name,await getText(url));
 List<Vacancy> parseFeed(String name,String raw) {
   final doc=XmlDocument.parse(raw);
-  final items=doc.findAllElements('item');
+  if(doc.rootElement.name.local!='rss'||doc.rootElement.getElement('channel')==null)throw const FormatException('Expected RSS channel');
+  final items=doc.rootElement.getElement('channel')!.findElements('item');
   String val(XmlElement e,String k)=>e.getElement(k)?.text??'';
   return items.map((e){
     final title=clean(val(e,'title')),url=val(e,'link').trim(),description=val(e,'description');
@@ -80,6 +83,9 @@ class SathiStore extends ChangeNotifier {
   bool notifications=true, loading=false, ready=false;
   Map<String,String> reminders={};
   String error='';
+  final Map<String,String> sourceCheckedAt={};
+  final Set<String> cachedOnly={};
+  bool savingFailed=false;
   Future<void> load() async {
     try {
       final raw=await native.invokeMethod<String>('load');
@@ -92,41 +98,63 @@ class SathiStore extends ChangeNotifier {
       documents=List<String>.from(m['documents']??[]);
       notifications=m['notifications']??true;
       reminders=Map<String,String>.from(m['reminders']??{});
+      sourceCheckedAt.addAll(Map<String,String>.from(m['sourceCheckedAt']??{}));
+      cachedOnly.addAll(jobs.map((j)=>j.url));
     } catch (_) {}
     try{final recent=await native.invokeMethod<List<dynamic>>('backgroundAlerts');if(recent!=null){for(final a in recent.reversed){if(!alerts.contains(a.toString()))alerts.insert(0,a.toString());}}}catch(_){} ready=true;notifyListeners();
   }
   Future<void> persist() async {
-    await native.invokeMethod('save',jsonEncode({'profile':profile,'jobs':jobs.map((j)=>j.toJson()).toList(),'saved':saved.toList(),'applied':applied,'alerts':alerts,'documents':documents,'notifications':notifications,'reminders':reminders}));
+    await native.invokeMethod('save',jsonEncode({'profile':profile,'jobs':jobs.map((j)=>j.toJson()).toList(),'saved':saved.toList(),'applied':applied,'alerts':alerts,'documents':documents,'notifications':notifications,'reminders':reminders,'sourceCheckedAt':sourceCheckedAt,'cachedOnly':cachedOnly.toList()}));
   }
   Future<void> refresh() async {
     if(loading)return;
     loading=true;error='';notifyListeners();
     try{
     final previous=jobs.map((j)=>j.url).toSet();
+    final healthy=<String>{};
+    final failedSources=<String>{};
+    Future<List<Vacancy>> fetchSource(String name,Future<List<Vacancy>> Function() fetch) async {
+      try {
+        final result=await fetch();
+        healthy.add(name);
+        sourceCheckedAt[name]=DateTime.now().toUtc().toIso8601String();
+        return result;
+      }catch(_){failedSources.add(name);return <Vacancy>[];}
+    }
     final fetched=await Future.wait<List<Vacancy>>([
-      ...sources.entries.map((e) async {try{return await feed(e.key,e.value);}catch(_){return <Vacancy>[];}}),
-      ...privateBoards.entries.map((e) async {try{return parseLever(e.key,await getText('https://api.lever.co/v0/postings/${e.value[0]}?mode=json')).map((m)=>Vacancy.from(m)).toList();}catch(_){return <Vacancy>[];}})
+      ...sources.entries.map((e)=>fetchSource(e.key,()=>feed(e.key,e.value))),
+      ...privateBoards.entries.map((e)=>fetchSource('${e.key} careers',()async=>parseLever(e.key,await getText('https://api.lever.co/v0/postings/${e.value[0]}?mode=json')).map((m)=>Vacancy.from(m)).toList()))
     ]);
     final fresh=<String,Vacancy>{};
     for(final list in fetched){for(final j in list){fresh[j.url]=j;}}
     latestFetchedJobs=fresh.values.where((j)=>j.isJob).toList(growable:false);
-    if(fresh.isEmpty){error='Sources unavailable. Check your internet and refresh.';}
-    else {
-      final added=fresh.values.where((j)=>!previous.contains(j.url)&&matches(j)).toList();
-      final healthy=fresh.values.map((j)=>j.source).toSet();for(final j in jobs){if(saved.contains(j.url)||applied.containsKey(j.url)||reminders.containsKey(j.url)||!healthy.contains(j.source))fresh.putIfAbsent(j.url,()=>j);}
-      jobs=fresh.values.toList();
-      if(!jobs.any((j)=>j.sector=='Private'))error='Private sources currently unavailable or have no matching India openings.';
-      else if(!jobs.any((j)=>j.sector=='Government'))error='Government sources currently unavailable.';
-      if(profile['Setup complete']==true&&previous.isNotEmpty&&added.isNotEmpty){
+    // A successful empty response is different from a failed fetch. Retain
+    // tracked jobs and failed-source cache, but never represent them as new.
+    final added=fresh.values.where((j)=>!previous.contains(j.url)&&matches(j)).toList();
+    cachedOnly.clear();
+    for(final j in jobs){
+      if(!fresh.containsKey(j.url)&&(saved.contains(j.url)||applied.containsKey(j.url)||reminders.containsKey(j.url)||!healthy.contains(j.source))){
+        fresh[j.url]=j;
+        cachedOnly.add(j.url);
+      }
+    }
+    jobs=fresh.values.toList();
+    if(healthy.isEmpty){
+      error='Sources unavailable. Showing saved or cached listings, if any. Refresh when online.';
+    }else if(failedSources.isNotEmpty){
+      error='${failedSources.length} of ${healthy.length+failedSources.length} sources unavailable. Cached listings may be outdated.';
+    }else if(jobs.isEmpty){
+      error='Sources checked. No current listings returned.';
+    }
+    if(profile['Setup complete']==true&&previous.isNotEmpty&&added.isNotEmpty){
         alerts.insert(0,'${added.length} new vacancies • ${DateTime.now().toLocal().toString().substring(0,16)}');
         if(notifications) await native.invokeMethod('notify','${added.length} new vacancies available').catchError((_)=>null);
       }
       if(alerts.length>50)alerts=alerts.take(50).toList();
-      await persist();
-    }
+    try{await persist();savingFailed=false;}catch(_){savingFailed=true;}
     }catch(_){error='Could not refresh job sources. Please try again.';}finally{loading=false;notifyListeners();}
   }
-  void update(){notifyListeners();persist().catchError((_){});}
+  void update(){notifyListeners();persist().then((_){if(savingFailed){savingFailed=false;notifyListeners();}}).catchError((_){savingFailed=true;notifyListeners();});}
   bool matches(Vacancy j)=>j.isJob&&matchesPreferences(profile,sector:j.sector,title:j.title,category:j.type,location:j.location,salary:j.salary.isNotEmpty?j.salary:(extractRequirements(j.summary)['Salary']??''),employment:j.employment,workplace:j.workplace,summary:j.summary,ageRequirement:extractRequirements(j.summary)['Age requirement']??'',experienceRequirement:extractRequirements(j.summary)['Experience']??'');
 }
 final store=SathiStore();
@@ -158,6 +186,7 @@ class _SathiHomeState extends State<SathiHome> {
       ])),
       const SizedBox(height:20),
       if(store.loading)const LinearProgressIndicator(color:primaryColor),
+      if(store.savingFailed)ListTile(title:const Text('Changes could not be saved to this device.'),trailing:TextButton(onPressed:store.update,child:const Text('Retry save'))),
       if(store.error.isNotEmpty)ListTile(title:Text(store.error),trailing:IconButton(onPressed:store.refresh,icon:const Icon(Icons.refresh))),
       section('Your preferences',Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Text([store.profile['Career sector']??'Both sectors',if((store.profile['Preferred roles']??'').toString().isNotEmpty)store.profile['Preferred roles'],if((store.profile['Preferred locations']??'').toString().isNotEmpty)store.profile['Preferred locations']].join(' • ')),Text('${jobs.length} matching listings'),TextButton.icon(onPressed:()=>go(context,const CareerSetup(editing:true)),icon:const Icon(Icons.tune),label:const Text('Edit preferences'))])),
       const SizedBox(height:24),
@@ -193,7 +222,7 @@ class _SathiHomeState extends State<SathiHome> {
 }
 Widget heading(String title,VoidCallback tap)=>Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[Flexible(child:Text(title,style:const TextStyle(fontSize:26))),ActionChip(label:const Text('See all'),onPressed:tap)]);
 Widget featured(BuildContext c,Vacancy j)=>InkWell(onTap:()=>details(c,j),borderRadius:BorderRadius.circular(30),child:Container(padding:const EdgeInsets.all(20),decoration:BoxDecoration(color:j.sector=='Private'?const Color(0xFF232323):byjusColor,borderRadius:BorderRadius.circular(30)),child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[Row(children:[EmployerLogo(employer:j.employer,domain:j.domain,government:j.sector=='Government'),const SizedBox(width:12),Expanded(child:Text(j.employer,style:const TextStyle(color:Colors.white,fontSize:16,fontWeight:FontWeight.bold))),const Icon(Icons.north_east,color:Colors.white)]),const SizedBox(height:16),Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),const SizedBox(height:6),Text('${j.sector} • ${j.location.isEmpty?j.type:j.location}',style:const TextStyle(color:Colors.white70)),if(j.salary.isNotEmpty)Text(j.salary,maxLines:2,overflow:TextOverflow.ellipsis,style:const TextStyle(color:Colors.white))])));
-Widget jobTile(BuildContext c,Vacancy j)=>Container(margin:const EdgeInsets.only(bottom:12),decoration:BoxDecoration(color:oliveSurface(c),borderRadius:BorderRadius.circular(20),border:Border.all(color:Theme.of(c).dividerColor)),child:ListTile(contentPadding:const EdgeInsets.all(12),leading:EmployerLogo(employer:j.employer,domain:j.domain,government:j.sector=='Government'),title:Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${j.employer} • ${j.sector}${j.location.isEmpty?"":"\n${j.location}"}'),trailing:IconButton(tooltip:store.saved.contains(j.url)?'Unsave job':'Save job',icon:Icon(store.saved.contains(j.url)?Icons.bookmark:Icons.bookmark_border),onPressed:(){if(!store.saved.add(j.url))store.saved.remove(j.url);store.update();}),onTap:()=>details(c,j)));
+Widget jobTile(BuildContext c,Vacancy j)=>Container(margin:const EdgeInsets.only(bottom:12),decoration:BoxDecoration(color:oliveSurface(c),borderRadius:BorderRadius.circular(20),border:Border.all(color:Theme.of(c).dividerColor)),child:ListTile(contentPadding:const EdgeInsets.all(12),leading:EmployerLogo(employer:j.employer,domain:j.domain,government:j.sector=='Government'),title:Text(j.title,maxLines:3,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold)),subtitle:Text('${j.employer} • ${j.sector}${j.location.isEmpty?"":"\n${j.location}"}${store.cachedOnly.contains(j.url)?"\nCached / status unconfirmed":""}'),trailing:IconButton(tooltip:store.saved.contains(j.url)?'Unsave job':'Save job',icon:Icon(store.saved.contains(j.url)?Icons.bookmark:Icons.bookmark_border),onPressed:(){if(!store.saved.add(j.url))store.saved.remove(j.url);store.update();}),onTap:()=>details(c,j)));
 void details(BuildContext context,Vacancy j)=>go(context,JobDetailsPage(job:j));
 class JobDetailsPage extends StatefulWidget {
   final Vacancy job;
@@ -240,6 +269,7 @@ class _JobDetailsPageState extends State<JobDetailsPage> {
       Text(job.title,textAlign:TextAlign.center,style:const TextStyle(fontSize:24,fontWeight:FontWeight.bold)),const SizedBox(height:6),
       Text('${job.employer} • ${job.sector}',textAlign:TextAlign.center),
       const SizedBox(height:20),
+      if(store.cachedOnly.contains(job.url)) const Padding(padding:EdgeInsets.only(bottom:12),child:Text('Cached or tracked listing: its current recruitment status is unconfirmed. Check the official portal.')),
       section('Job overview',Column(children:[
         detailRow('Sector',job.sector,job.sector=='Government'?Icons.account_balance:Icons.business_center_outlined),
         detailRow('Location',job.location.isEmpty?'Not specified':job.location,Icons.location_on_outlined),
@@ -249,6 +279,17 @@ class _JobDetailsPageState extends State<JobDetailsPage> {
           detailRow(item.key,requirements[item.key]??(busy?'Checking notice…':'Not specified in published listing'),item.value),
         if(busy)const LinearProgressIndicator(),
         if(failed)TextButton.icon(onPressed:loadNotice,icon:const Icon(Icons.refresh),label:const Text('Retry notice details')),
+      ])),
+      section('Olive Match',Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        const Text('Compare your saved profile with evidence from the listing. This is an advisory check, not a confirmation of eligibility.'),
+        const SizedBox(height:8),
+        for(final check in compareVacancy(store.profile,requirements,summary:job.summary,government:job.sector=='Government'))
+          ListTile(contentPadding:EdgeInsets.zero,
+            leading:Icon(check.state==MatchState.aligned?Icons.check_circle_outline:check.state==MatchState.review?Icons.info_outline:Icons.help_outline),
+            title:Text(check.title),
+            subtitle:Text([if(check.evidence.isNotEmpty)check.evidence,check.guidance].join('\n')),
+          ),
+        TextButton.icon(onPressed:()=>go(c,const CareerSetup(editing:true)),icon:const Icon(Icons.edit_outlined),label:const Text('Update my profile')),
       ])),
       section('Job description & responsibilities',Text(job.summary.isEmpty?'Read the complete source notice for role responsibilities.':job.summary)),
       section('Official application',Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
