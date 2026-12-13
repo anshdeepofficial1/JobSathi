@@ -1,0 +1,70 @@
+name: Olive CI failure diagnostics
+
+on:
+  workflow_run:
+    workflows: ['Validate and release Olive', 'Build Olive APK']
+    types: [completed]
+  push:
+    branches: [release/olive-premium-overhaul]
+    paths: ['.github/workflows/olive-ci-diagnostics.yml']
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  report:
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.head_repository.full_name == github.repository &&
+       github.event.workflow_run.head_branch == 'release/olive-premium-overhaul' &&
+       github.event.workflow_run.conclusion == 'failure')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - name: Publish exact validation diagnostics on the overhaul pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: release/olive-premium-overhaul
+          TRIGGER_RUN: ${{ github.event.workflow_run.id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re, subprocess, urllib.parse
+
+          repo, branch = os.environ['REPO'], os.environ['BRANCH']
+          def api(path):
+              return json.loads(subprocess.check_output(['gh', 'api', path], text=True))
+
+          prs = api(f'repos/{repo}/pulls?state=open&head=' + urllib.parse.quote(repo.split('/')[0] + ':' + branch, safe=''))
+          if not prs:
+              raise SystemExit('No open overhaul pull request; diagnostics were not posted.')
+          run_id = os.environ.get('TRIGGER_RUN')
+          if not run_id:
+              runs = api(f'repos/{repo}/actions/runs?branch=' + urllib.parse.quote(branch, safe='') + '&per_page=30')['workflow_runs']
+              candidates = [r for r in runs if r['path'] == '.github/workflows/jobsathi.yml' and r['status'] == 'completed']
+              if not candidates:
+                  raise SystemExit('No completed validation run found.')
+              run_id = str(candidates[0]['id'])
+          run = api(f'repos/{repo}/actions/runs/{run_id}')
+          if run['head_branch'] != branch or run['head_repository']['full_name'] != repo:
+              raise SystemExit('Refusing diagnostics from an unrelated branch or fork.')
+          jobs = api(f'repos/{repo}/actions/runs/{run_id}/jobs?per_page=100')['jobs']
+          sections = [f'## Olive CI diagnostics\n\nRun: {run["html_url"]}\nHead: `{run["head_sha"]}`\n']
+          for job in jobs:
+              sections.append(f'### {job["name"]}: {job["conclusion"]}\n')
+              for step in job.get('steps', []):
+                  if step.get('conclusion') == 'failure':
+                      sections.append(f'Failed step: **{step["name"]}**\n')
+              # Do not copy signing or release logs into public comments.
+              if job['conclusion'] != 'failure' or job['name'] not in ('Flutter, Android and manifest validation', 'Website source validation'):
+                  continue
+              result = subprocess.run(['gh', 'run', 'view', str(run_id), '--repo', repo, '--job', str(job['id']), '--log-failed'], text=True, capture_output=True)
+              text = result.stdout if result.returncode == 0 else result.stderr
+              text = re.sub(r'\x1b\[[0-9;]*m', '', text)
+              sections.append('```text\n' + text[:45000].replace('```', "'''") + '\n```\n')
+          body = '\n'.join(sections)[:62000]
+          subprocess.run(['gh', 'api', f'repos/{repo}/issues/{prs[0]["number"]}/comments', '-X', 'POST', '--input', '-'], input=json.dumps({'body': body}), text=True, check=True)
+          PY
