@@ -144,7 +144,7 @@ RELEVANT CERTIFICATION & INTERESTS
      expect(find.text('SOURCE DIRECTORY'),findsOneWidget);
      expect(find.text('No live listings loaded yet. Browse official sources instead.'),findsOneWidget);
      expect(tester.takeException(),isNull);
-     await tester.ensureVisible(find.text('Get started'));await tester.tap(find.text('Get started'));await tester.pumpAndSettle();
+     await tester.ensureVisible(find.text('Set up my career space'));await tester.tap(find.text('Set up my career space'));await tester.pumpAndSettle();
      expect(find.text('Already have a resume?'),findsOneWidget);
    }
  });
@@ -273,12 +273,14 @@ RELEVANT CERTIFICATION & INTERESTS
   expect(parseAppearance('invalid'),ThemeMode.system);
   for(final mode in ThemeMode.values){expect(parseAppearance(appearanceName(mode)),mode);}
  });
- test('dark theme surfaces and text use coherent contrast',(){
+ test('dark and light theme surfaces keep accessible semantic contrast',(){
   final light=oliveTheme(Brightness.light,useGoogleFonts:false);
   final dark=oliveTheme(Brightness.dark,useGoogleFonts:false);
-  expect(light.colorScheme.surface,Colors.white);
-  expect(dark.colorScheme.surface,const Color(0xFF222222));
-  expect(dark.colorScheme.onPrimary,Colors.black);
+  expect(light.brightness,Brightness.light);
+  expect(dark.brightness,Brightness.dark);
+  expect(light.colorScheme.surface.computeLuminance(),greaterThan(.9));
+  expect(dark.colorScheme.surface.computeLuminance(),lessThan(.03));
+  expect(dark.colorScheme.onPrimary.computeLuminance(),lessThan(.2));
   expect(dark.colorScheme.onSurface.computeLuminance(),greaterThan(0.7));
  });
  testWidgets('appearance controls switch and persist theme', (tester) async {
