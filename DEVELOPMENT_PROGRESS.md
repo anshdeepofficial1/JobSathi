@@ -9,9 +9,20 @@ This file is the durable continuation record for the `release/olive-premium-over
 - Development branch: `release/olive-premium-overhaul`
 - Target branch: `main`
 - Original `main` commit: `bb816a44c3a1ce1fbdb144e94340c13bb9663be2`
-- Current recorded implementation head: `5ee579d5a426345a50f30e307685e44532207a41`
+- Last recorded branch head before this progress-policy update: `2259ec4b2b0a3e94168ac350684fefc255780249`
+- Last recorded implementation head: `5ee579d5a426345a50f30e307685e44532207a41`
 - Android application ID that must remain unchanged: `com.oilver.govtjobs`
 - Architecture: the repository's `overlay/` directory is applied over pinned upstream `ManoVikram/Job-Finder-Portal@089ce295131465a1f400a6d774d471a67da92d4b`; CI validation must assemble that combined tree.
+
+## Progress maintenance rule
+
+This file must stay current throughout the overhaul.
+
+- Update this file after each major implementation stage.
+- Update this file before an execution session ends or a step limit is reached.
+- Record completed features, commit hashes, unresolved issues, actual test or CI results and remaining tasks.
+- If a test, build, action run, release, APK signature check or deployment has not actually been executed and inspected, record it as pending or not executed. Do not mark it as passed.
+- The next continuation should read this file first and resume from the listed continuation point instead of repeating the whole repository audit.
 
 ## Completed stages
 
@@ -89,6 +100,21 @@ Commits:
 
 - `327f6211cce2de16f9b243f8917b113353c4e326` — Add durable Olive overhaul progress record.
 - `5ee579d5a426345a50f30e307685e44532207a41` — Validate overhaul branches without publishing releases.
+- `2259ec4b2b0a3e94168ac350684fefc255780249` — Record safe CI stage and continuation point.
+
+### Stage 5: Progress-file policy reinforcement
+
+Status: Completed; no product code changed
+
+Implemented:
+
+- Recorded the standing rule that `DEVELOPMENT_PROGRESS.md` must be maintained after every major implementation stage and before a session ends.
+- Added explicit requirements to record completed features, commit hashes, unresolved issues, real test results and remaining tasks.
+- Preserved the existing next-continuation instructions so future work can resume without repeating the full audit.
+
+Commits:
+
+- Pending: this section is introduced by the progress-policy update commit itself. Check the latest branch commit after this save for the exact hash.
 
 ## Test and validation results
 
@@ -102,6 +128,14 @@ No branch-level Flutter analysis, Flutter tests, Android build, web validation o
 - Release job should be skipped because the commit is on `release/olive-premium-overhaul`, not `main`.
 - Observed result: not yet available through the connected GitHub read surface at the time this file was updated.
 - Required continuation action: inspect the Actions run for `5ee579d5a426345a50f30e307685e44532207a41`; record the exact URL, job outcomes and failure logs here. Do not claim a pass before that inspection.
+
+### Current session progress-policy update
+
+- Product tests: not run.
+- Flutter analysis: not run.
+- Android build: not run.
+- Website validation: not run.
+- Reason: this stage only updates the durable progress record and continuation policy.
 
 ## Known unresolved issues and risks
 
