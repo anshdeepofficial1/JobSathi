@@ -174,18 +174,8 @@ bool matchesPreferences(Map<String,dynamic> p,{required String sector,required S
   if(style!='Any'&&workplace.isNotEmpty&&!workplace.toLowerCase().contains(style.toLowerCase().replaceAll('-',''))&&!workplace.toLowerCase().contains(style.toLowerCase()))return false;
   final kind=(p['Employment type']??'Any').toString();
   if(kind!='Any'&&employment.isNotEmpty&&!employment.toLowerCase().replaceAll(RegExp(r'[^a-z]'),'').contains(kind.toLowerCase().replaceAll(RegExp(r'[^a-z]'),'')))return false;
-  final dob=DateTime.tryParse((p['Date of birth']??'').toString());
-  final ageRange=RegExp(r'\b(\d{2})\s*(?:-|–|to)\s*(\d{2})\s*(?:years?|yrs?)',caseSensitive:false).firstMatch(ageRequirement);
-  if(dob!=null&&ageRange!=null&&['','General','Prefer not to say'].contains((p['Category']??'').toString())){
-    final now=DateTime.now();var age=now.year-dob.year;if(now.month<dob.month||(now.month==dob.month&&now.day<dob.day))age--;
-    final lower=int.parse(ageRange.group(1)!),upper=int.parse(ageRange.group(2)!);
-    // Government age is often assessed on a different cutoff date, so do not exclude near a boundary.
-    if(age<lower-1||age>upper+1)return false;
-  }
-  if(['Student','Fresher'].contains(p['Career stage'])){
-    final required=RegExp(r'(?:minimum|at least)\s+(\d+)\s*(?:years?|yrs?)',caseSensitive:false).firstMatch(experienceRequirement);
-    if(required!=null&&int.parse(required.group(1)!)>0)return false;
-  }
+  // Eligibility is advisory in Olive Match. Never hide jobs based on age
+  // or career stage inferred from incomplete recruitment text.
   final min=double.tryParse((p['Minimum salary']??'').toString().replaceAll(',',''));
   if(min!=null&&min>0&&RegExp(r'per month|/month|monthly|per annum|per year|/year|annual',caseSensitive:false).hasMatch(salary)&&RegExp(r'₹|INR|Rs',caseSensitive:false).hasMatch(salary)){
     final amounts=RegExp(r'\d[\d,]*(?:\.\d+)?').allMatches(salary).map((m)=>double.tryParse(m.group(0)!.replaceAll(',',''))??0).toList();

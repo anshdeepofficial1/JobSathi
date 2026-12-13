@@ -7,10 +7,31 @@ import 'package:job_finder_app/sathi.dart';
 import 'package:job_finder_app/job_data.dart';
 import 'package:job_finder_app/career_profile.dart';
 import 'package:job_finder_app/notice_parser.dart';
+import 'package:job_finder_app/olive_match.dart';
 import 'package:job_finder_app/portfolio.dart';
 import 'package:job_finder_app/onboardingScreen/onboarding_screen.dart';
 import 'package:job_finder_app/onboardingScreen/widgets/display_pictures.dart';
 void main() {
+ test('Olive Match does not assume an age cutoff or unknown qualifications',(){
+   final result=compareVacancy({'Date of birth':'2006-12-14','Qualification':'BCA','Skills':'Java, JavaScript'}, {'Age requirement':'18–25 years'}, summary:'JavaScript developer', government:true);
+   expect(result[0].state,MatchState.review);
+   expect(result[1].state,MatchState.missing);
+   expect(result[3].evidence,'JavaScript');
+ });
+ test('Olive Match evaluates an explicit date, flags exceptions, and rejects invalid dates',(){
+   List<MatchCheck> match(String dob,String rule)=>compareVacancy({'Date of birth':dob},{'Age requirement':rule},summary:'',government:true);
+   expect(match('2006-12-14','18–25 years as on 2024-12-13')[0].state,MatchState.review);
+   expect(match('2006-12-14','18–25 years as on 2024-12-14')[0].state,MatchState.aligned);
+   expect(match('2006-12-14','18–25 years as on 2024-12-14 SC relaxation')[0].state,MatchState.review);
+   expect(match('2006-02-30','18–25 years as on 2024-12-14')[0].state,MatchState.missing);
+ });
+ test('invalid RSS is not mistaken for a successfully empty source',(){
+   expect(()=>parseFeed('Source','<error>Unavailable</error>'),throwsFormatException);
+   expect(parseFeed('Source','<rss><channel></channel></rss>'),isEmpty);
+ });
+ test('ambiguous age and experience do not silently hide listings',(){
+   expect(matchesPreferences({'Date of birth':'2006-12-14','Career stage':'Student'},sector:'Government',title:'Assistant',category:'Other jobs',location:'',salary:'',employment:'',workplace:'',ageRequirement:'25–30 years',experienceRequirement:'minimum 2 years'),true);
+ });
  test('resume extraction does not invent unavailable details',(){
    final p=extractResume('Ansh Singh\nansh@example.com\nEducation\nBCA Data Science\nSkills: Python, SQL\nProjects\nPortfolio');
    expect(p['Full name'],'Ansh Singh');expect(p['Email'],'ansh@example.com');expect(p['Qualification'],'BCA Data Science');expect(p['Skills'],'Python, SQL');expect(p.containsKey('Date of birth'),false);

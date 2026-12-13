@@ -15,3 +15,10 @@ Version 1.2: Five-tab bottom navigation, grouped drawer, company-logo welcome an
 Olive now targets and compiles against API 36 using Flutter 3.35.7, Android Gradle Plugin 8.10.1, Gradle 8.11.1 and Java 17. The Android display name and Flutter app title are both exactly Olive. The minimum supported version is Android 6.0 (API 23); the existing application ID is retained. Android notification permission is requested from Notifications, and background jobs can retain in-app alerts when notification permission is denied.
 
 Pushes now run tests, merge the Android manifest and compile Kotlin only; they **never generate or publish an APK**. A release requires a manual workflow dispatch with `release_apk` selected and four protected signing secrets: `OLIVE_KEYSTORE_BASE64`, `OLIVE_KEYSTORE_PASSWORD`, `OLIVE_KEY_ALIAS`, and `OLIVE_KEY_PASSWORD`. No signing material is placed in source control. Keep the signing key backed up. Existing development-signed installs may have a different certificate and cannot necessarily be upgraded in place. Play Protect independently evaluates APKs, so correct SDK targeting addresses the stated outdated-target issue but is not a guarantee of approval.
+
+## Grant-ready MVP improvements
+
+- Olive Match compares listing evidence with a local profile and clearly distinguishes matching evidence, missing fields and manual review. It is not an official eligibility decision.
+- Feed refresh distinguishes a successful empty result from a source failure; saved, applied and reminded jobs remain available when absent from a live feed. Cached jobs display an unconfirmed-status warning.
+- A new `web/` public explorer provides live job search, sector filters and browser-local saved listings using the same source families. It still needs deployment and domain verification.
+- Build/device QA and any grant registration remain separate steps.
